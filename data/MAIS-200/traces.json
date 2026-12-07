@@ -1,0 +1,255 @@
+[
+  {
+    "trace_id": "tr_9f2",
+    "service_name": "billing-agent",
+    "status_code": "Ok",
+    "duration_ns": 812000000,
+    "model": "mistral-small-latest",
+    "spans": [
+      {
+        "span_id": "sp_9f2_01",
+        "name": "model-inference",
+        "kind": "llm",
+        "duration_ns": 750000000,
+        "status_code": "Ok",
+        "model": "mistral-small-latest",
+        "span_attributes": {
+          "gen_ai.request.model": "mistral-small-latest",
+          "gen_ai.response.model": "mistral-small-latest"
+        }
+      },
+      {
+        "span_id": "sp_9f2_02",
+        "name": "preprocessing",
+        "kind": "internal",
+        "duration_ns": 40000000,
+        "status_code": "Ok",
+        "model": null,
+        "span_attributes": {}
+      },
+      {
+        "span_id": "sp_9f2_03",
+        "name": "postprocessing",
+        "kind": "internal",
+        "duration_ns": 22000000,
+        "status_code": "Ok",
+        "model": null,
+        "span_attributes": {}
+      }
+    ]
+  },
+  {
+    "trace_id": "tr_9f7",
+    "service_name": "billing-agent",
+    "status_code": "Error",
+    "duration_ns": 1204000000,
+    "model": "mistral-small-latest",
+    "spans": [
+      {
+        "span_id": "sp_9f7_01",
+        "name": "model-inference",
+        "kind": "llm",
+        "duration_ns": 1100000000,
+        "status_code": "Error",
+        "model": "mistral-small-latest",
+        "span_attributes": {
+          "gen_ai.request.model": "mistral-small-latest",
+          "gen_ai.response.model": "mistral-small-latest"
+        }
+      },
+      {
+        "span_id": "sp_9f7_02",
+        "name": "validation",
+        "kind": "internal",
+        "duration_ns": 80000000,
+        "status_code": "Ok",
+        "model": null,
+        "span_attributes": {}
+      },
+      {
+        "span_id": "sp_9f7_03",
+        "name": "retry-logic",
+        "kind": "internal",
+        "duration_ns": 24000000,
+        "status_code": "Error",
+        "model": null,
+        "span_attributes": {}
+      }
+    ]
+  },
+  {
+    "trace_id": "tr_9fb",
+    "service_name": "triage-agent",
+    "status_code": "Ok",
+    "duration_ns": 6410000000,
+    "model": "mistral-small-latest",
+    "spans": [
+      {
+        "span_id": "sp_9fb_01",
+        "name": "model-inference",
+        "kind": "llm",
+        "duration_ns": 6200000000,
+        "status_code": "Ok",
+        "model": "mistral-small-latest",
+        "span_attributes": {
+          "gen_ai.request.model": "mistral-small-latest",
+          "gen_ai.response.model": "mistral-small-latest"
+        }
+      },
+      {
+        "span_id": "sp_9fb_02",
+        "name": "order-lookup",
+        "kind": "tool",
+        "duration_ns": 120000000,
+        "status_code": "Ok",
+        "model": null,
+        "span_attributes": {
+          "tool.name": "order_status"
+        }
+      },
+      {
+        "span_id": "sp_9fb_03",
+        "name": "guardrail-check",
+        "kind": "gen_ai",
+        "duration_ns": 50000000,
+        "status_code": "Ok",
+        "model": "mistral-moderation-latest",
+        "span_attributes": {
+          "gen_ai.request.model": "mistral-moderation-latest"
+        }
+      },
+      {
+        "span_id": "sp_9fb_04",
+        "name": "refund-specialist-handoff",
+        "kind": "internal",
+        "duration_ns": 40000000,
+        "status_code": "Ok",
+        "model": null,
+        "span_attributes": {}
+      }
+    ]
+  },
+  {
+    "trace_id": "tr_a1c",
+    "service_name": "triage-agent",
+    "status_code": "Ok",
+    "duration_ns": 3200000000,
+    "model": "mistral-small-latest",
+    "spans": [
+      {
+        "span_id": "sp_a1c_01",
+        "name": "model-inference",
+        "kind": "llm",
+        "duration_ns": 3000000000,
+        "status_code": "Ok",
+        "model": "mistral-small-latest",
+        "span_attributes": {
+          "gen_ai.request.model": "mistral-small-latest",
+          "gen_ai.response.model": "mistral-small-latest"
+        }
+      },
+      {
+        "span_id": "sp_a1c_02",
+        "name": "customer-lookup",
+        "kind": "tool",
+        "duration_ns": 150000000,
+        "status_code": "Ok",
+        "model": null,
+        "span_attributes": {
+          "tool.name": "customer_info"
+        }
+      },
+      {
+        "span_id": "sp_a1c_03",
+        "name": "validation",
+        "kind": "internal",
+        "duration_ns": 50000000,
+        "status_code": "Ok",
+        "model": null,
+        "span_attributes": {}
+      }
+    ]
+  },
+  {
+    "trace_id": "tr_4e2",
+    "service_name": "support-agent",
+    "status_code": "Ok",
+    "duration_ns": 2100000000,
+    "model": "mistral-medium-latest",
+    "spans": [
+      {
+        "span_id": "sp_4e2_01",
+        "name": "model-inference",
+        "kind": "llm",
+        "duration_ns": 2000000000,
+        "status_code": "Ok",
+        "model": "mistral-medium-latest",
+        "span_attributes": {
+          "gen_ai.request.model": "mistral-medium-latest",
+          "gen_ai.response.model": "mistral-medium-latest"
+        }
+      },
+      {
+        "span_id": "sp_4e2_02",
+        "name": "knowledge-search",
+        "kind": "tool",
+        "duration_ns": 80000000,
+        "status_code": "Ok",
+        "model": null,
+        "span_attributes": {
+          "tool.name": "search_docs"
+        }
+      },
+      {
+        "span_id": "sp_4e2_03",
+        "name": "response-formatting",
+        "kind": "internal",
+        "duration_ns": 20000000,
+        "status_code": "Ok",
+        "model": null,
+        "span_attributes": {}
+      }
+    ]
+  },
+  {
+    "trace_id": "tr_7d8",
+    "service_name": "billing-agent",
+    "status_code": "Error",
+    "duration_ns": 1800000000,
+    "model": "mistral-medium-latest",
+    "spans": [
+      {
+        "span_id": "sp_7d8_01",
+        "name": "model-inference",
+        "kind": "llm",
+        "duration_ns": 1600000000,
+        "status_code": "Error",
+        "model": "mistral-medium-latest",
+        "span_attributes": {
+          "gen_ai.request.model": "mistral-medium-latest",
+          "gen_ai.response.model": "mistral-medium-latest"
+        }
+      },
+      {
+        "span_id": "sp_7d8_02",
+        "name": "payment-processing",
+        "kind": "tool",
+        "duration_ns": 150000000,
+        "status_code": "Error",
+        "model": null,
+        "span_attributes": {
+          "tool.name": "process_payment"
+        }
+      },
+      {
+        "span_id": "sp_7d8_03",
+        "name": "retry-handler",
+        "kind": "internal",
+        "duration_ns": 50000000,
+        "status_code": "Error",
+        "model": null,
+        "span_attributes": {}
+      }
+    ]
+  }
+]

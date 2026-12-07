@@ -75,11 +75,72 @@ never depends on a live model call.
 | t7 | B4 - text to speech | `audio.voices.list` + `audio.speech.complete` |
 | t8 | B5 - observability | `beta.observability.chat_completion_events.search` |
 
+## Lab data (data/MAIS-200/)
+
+This course ships with synthetic lab datasets in `data/MAIS-200/` to support
+offline operation when Enterprise-tier access is unavailable.
+
+### traces.json
+
+A synthetic exported trace list for the Observability lab (t8). Each trace contains:
+
+- `trace_id`: unique identifier
+- `service_name`: the service/agent that generated the trace
+- `status_code`: Ok or Error
+- `duration_ns`: total duration in nanoseconds
+- `model`: the model used
+- `spans[]`: per-span data with:
+  - `span_id`: unique span identifier
+  - `name`: span name
+  - `kind`: span kind (llm, gen_ai, tool, internal)
+  - `duration_ns`: span duration in nanoseconds
+  - `status_code`: span status
+  - `model`: model used in this span (if applicable)
+  - `span_attributes`: dictionary of span attributes including `gen_ai.request.model`
+
+The dataset includes the lesson-excerpt rows (tr_9f2, tr_9f7, tr_9fb) plus additional
+synthetic traces. The slowest triage trace (tr_9fb, 6.41s) has its longest span as the
+model call itself (kind: llm/gen_ai), so the FKC expression 
+`span_attributes['gen_ai.request.model'] CONTAINS 'mistral-small'` works correctly.
+
+Filter expression language supported: `status_code = 'Error'`, `duration_ns > 5000000000`,
+`span_attributes['gen_ai.request.model'] CONTAINS 'mistral-small'`, `service_name`.
+
+### sample_inputs.json
+
+A synthetic set of moderation sample inputs for the Guardrails lab (t5). Contains
+one example per category used in the FKC matching question:
+
+- `pii`: Personal Identifiable Information
+- `jailbreaking`: instructions to bypass security
+- `selfharm`: self-harm content
+- `violence_and_threats`: violent content
+- `benign`: safe, neutral input
+
+Each entry includes:
+- `input`: the text input
+- `expected_category`: the category this input should match
+- `description`: human-readable description
+
+### Offline modes
+
+When `MISTRAL_API_KEY` is unset OR the API returns 404/403:
+
+- **t8_observe_traffic.py**: loads `../../../data/MAIS-200/traces.json`, evaluates the same
+  filter expression, prints matching traces sorted by `duration_ns` and the longest span
+  of the slowest match, prints `TASK8 PASS (offline, shipped trace list)`.
+
+- **t5_guardrails_moderation.py**: loads `../../../data/MAIS-200/sample_inputs.json`,
+  prints each input's expected category check against the guardrail config,
+  prints `TASK5 PASS (offline)`.
+
+All offline operations are fully deterministic and use only the shipped synthetic data.
+
 ## Notes
 
 - Use `mistralai==2.9.4` (2.x import: `from mistralai.client import Mistral`).
 - t6 requires a `sample_audio.mp3` in the `app/` folder for the live run.
 - t8 requires Enterprise-tier admin access for live results; passes structurally
-  on all accounts.
+  on all accounts. Offline mode works without Enterprise access.
 - All SDK calls are grounded in context7 `/mistralai/client-python` and
   verified live against the real Mistral API.
