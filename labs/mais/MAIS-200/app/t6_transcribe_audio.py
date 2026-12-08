@@ -5,27 +5,35 @@ Behavior (maps to MAIS-200 L8, FKC Q9): transcribe spoken audio to text using
 Voxtral Mini, with optional diarization (who said what) and timestamped segments.
 Context bias nudges the model toward domain terms it might otherwise miss.
 
-Grounded SDK calls (mistralai==2.9.4, verified live 2026-09-01):
+The sample audio is generated in-process with Voxtral text to speech
+(voxtral-mini-tts-3-0, preset voice gb_jane_neutral), so there is no fixture file.
+
+Grounded SDK calls (mistralai==2.9.4; model IDs from the pinned docs, sources 2026-12-07):
+  - client.audio.speech.complete(model="voxtral-mini-tts-3-0", input=..., voice_id=...,
+        response_format="mp3") -> .audio_data (base64)
   - client.audio.transcriptions.complete(
-        model="voxtral-mini-latest",
+        model="voxtral-mini-transcribe-3",
         file={"file_name": ..., "content": <bytes>},
         language="en",
         diarize=True,
         timestamp_granularities=["segment"],
         context_bias=[...])
     -> .text (plain transcript)
-Source: context7 /mistralai/client-python docs/sdks/transcriptions/README.md.
+Source: platform-docs-public offline_transcription.mdx + speech.mdx + the installed package.
+Live only: needs MISTRAL_API_KEY in this folder's .env or the environment.
 """
 import base64
 import os
 import sys
+from pathlib import Path
 
 from dotenv import load_dotenv
 from mistralai.client import Mistral
 
-load_dotenv()
-MODEL = "voxtral-mini-latest"
-TTS_MODEL = "voxtral-mini-tts-2603"
+load_dotenv(Path(__file__).with_name(".env"))  # this folder's .env only, never a parent folder's
+MODEL = "voxtral-mini-transcribe-3"
+TTS_MODEL = "voxtral-mini-tts-3-0"
+VOICE_ID = "gb_jane_neutral"  # a preset voice slug, as in Lesson 9
 
 # What we synthesize, then transcribe back. Keeping the phrase here lets the run be
 # fully self-contained (no committed audio fixture) and lets you eyeball that the
@@ -36,11 +44,10 @@ SAMPLE_TEXT = "Hello from Mistral Studio, testing text to speech."
 def make_sample_audio(client, text=SAMPLE_TEXT):
     """Synthesize a short mp3 with Voxtral TTS so the lab has audio to transcribe
     without shipping a binary fixture. Returns raw mp3 bytes."""
-    voice = client.audio.voices.list().items[0]
     resp = client.audio.speech.complete(
         model=TTS_MODEL,
         input=text,
-        voice_id=voice.id,
+        voice_id=VOICE_ID,
         response_format="mp3",
         stream=False,
     )
@@ -72,7 +79,7 @@ def main():
 
     result = transcribe(
         client, audio,
-        context_bias=["Voxtral", "Mistral", "Studio"],
+        context_bias=["Voxtral", "Mistral Studio"],
     )
     print(f"text={result.text[:200]!r}...")
 

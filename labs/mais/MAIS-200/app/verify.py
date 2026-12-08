@@ -105,11 +105,13 @@ def check_t3():
     src = _source("t3_document_to_structured.py")
     if "ocr" not in src:
         return no("t3: must use the OCR API (client.ocr.process)")
-    if "document_annotation" not in src:
-        return no("t3: must use document_annotation_format for structured extraction")
-    if "pydantic" not in src.lower() and "BaseModel" not in src:
-        return no("t3: must define a Pydantic model for the annotation schema")
-    ok("t3 document to structured: OCR + Pydantic annotation schema")
+    if "document_annotation_format" not in src:
+        return no("t3: must pass the schema as document_annotation_format")
+    if "json_schema" not in src or "DOC_SCHEMA" not in src:
+        return no("t3: must wrap DOC_SCHEMA as a json_schema response format")
+    if "json.loads" not in src:
+        return no("t3: must parse the document_annotation JSON string with json.loads")
+    ok("t3 document to structured: OCR + JSON schema in document_annotation_format")
 
 
 def check_t4():
@@ -131,10 +133,12 @@ def check_t5():
     if tree is None:
         return no("t5_guardrails_moderation.py is missing")
     src = _source("t5_guardrails_moderation.py")
-    if "moderat" not in src.lower():
-        return no("t5: must use the Moderation API (client.classifiers.moderate)")
-    if "categories" not in src:
-        return no("t5: must check moderation result categories for flagged content")
+    if "guardrails=" not in src or "moderation_llm_v2" not in src:
+        return no("t5: must attach a moderation_llm_v2 guardrail to the agent (guardrails=...)")
+    if "block_on_error" not in src:
+        return no("t5: the guardrail must set block_on_error")
+    if "403" not in src:
+        return no("t5: must treat a 403 as a blocked input")
     
     # Offline mode checks
     if "offline_mode" not in src:
@@ -172,7 +176,7 @@ def check_t5():
     except Exception as e:
         return no(f"t5: failed to load sample_inputs.json: {e}")
     
-    ok("t5 guardrails moderation: Moderation API + category check gate + offline mode")
+    ok("t5 guardrails: moderation_llm_v2 guardrail on the agent + 403 check + offline mode")
 
 
 def check_t6():
@@ -226,9 +230,10 @@ def check_t8():
     if "observability" not in src:
         # Offline mode may not need this
         pass
-    if "search_params" not in src:
-        # Offline mode may not need this
-        pass
+    if "traces.search" not in src or "search_expression" not in src:
+        return no("t8: live mode must use client.beta.observability.traces.search(search_expression=...)")
+    if "evaluate_filter_expression" not in src:
+        return no("t8: offline mode must evaluate the search expression on the shipped traces")
     
     # Offline mode checks
     if "offline_mode" not in src:
@@ -316,7 +321,7 @@ def check_t8():
     except Exception as e:
         return no(f"t8: failed to verify traces.json: {e}")
     
-    ok("t8 observe traffic: observability.search + filter builder + offline mode")
+    ok("t8 observe traffic: traces.search with a search expression + offline evaluator")
 
 
 def main():

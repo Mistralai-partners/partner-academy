@@ -1,21 +1,17 @@
 #!/usr/bin/env python
-"""Task 7 (SOLUTION) - Text-to-speech with Voxtral TTS.
+"""Task 7 (SOLUTION) - Text to speech with Voxtral.
 
-Behavior (maps to MAIS-200 L9): convert text to spoken audio using Voxtral Mini
-TTS. The flow is: list available voices -> pick one -> synthesize speech -> decode
-the base64 audio -> write to disk.
+Behavior (maps to MAIS-200 Lesson 9): turn a written support answer into a playable audio file
+in one consistent voice. Generate speech with voxtral-mini-tts-3-0 and a voice_id, decode the
+base64 `audio_data`, write the bytes, and check the file header.
 
-Grounded SDK calls (mistralai==2.9.4, verified live 2026-09-01):
-  - client.audio.voices.list()
-        -> VoiceListResponse with .items (list of VoiceResponse, each has .id, .name)
-  - client.audio.speech.complete(
-        model="voxtral-mini-tts-2603",
-        input=<text>,
-        voice_id=<id>,
-        response_format="mp3",
-        stream=False)
+Grounded SDK calls (mistralai==2.9.4; model ID and preset voice from the pinned docs speech.mdx):
+  - client.audio.voices.list() -> VoiceListResponse with .items (each has .id, .slug, .name)
+  - client.audio.speech.complete(model="voxtral-mini-tts-3-0", input=<text>,
+        voice_id=<preset slug or saved voice ID>, response_format="mp3")
         -> .audio_data (base64-encoded string)
-Source: context7 /mistralai/client-python docs/sdks/speech/README.md + docs/sdks/voices/README.md.
+Source: platform-docs-public speech.mdx + voices.mdx + the installed package.
+Live only: needs MISTRAL_API_KEY in this folder's .env or the environment.
 """
 import base64
 import os
@@ -25,41 +21,42 @@ from pathlib import Path
 from dotenv import load_dotenv
 from mistralai.client import Mistral
 
-load_dotenv()
-MODEL = "voxtral-mini-tts-2603"
+load_dotenv(Path(__file__).with_name(".env"))  # this folder's .env only, never a parent folder's
+
+MODEL = "voxtral-mini-tts-3-0"
+VOICE_ID = "gb_jane_neutral"  # a preset voice slug; swap in a saved voice's ID when the team has one
+TEXT = "Thanks for calling. Your request is on its way to the right team."
+RESPONSE_FORMAT = "mp3"  # set to "wav" and the file is saved as reply.wav
+HEADERS = {"wav": (b"RIFF",), "mp3": (b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2")}
 
 
 def list_voices(client):
-    """Return a list of available VoiceResponse objects."""
+    """The voices available to you: presets and voices saved in your workspace."""
     return client.audio.voices.list().items
 
 
-def synthesize(client, text, voice_id, fmt="mp3"):
-    """Synthesize text to audio and return raw bytes."""
-    resp = client.audio.speech.complete(
+def synthesize(client, text, voice_id, fmt=RESPONSE_FORMAT):
+    """Generate speech and return the decoded audio bytes."""
+    response = client.audio.speech.complete(
         model=MODEL,
         input=text,
         voice_id=voice_id,
         response_format=fmt,
-        stream=False,
     )
-    return base64.b64decode(resp.audio_data)
+    return base64.b64decode(response.audio_data)  # audio_data is base64 text, not audio bytes
 
 
 def main():
     client = Mistral(api_key=os.environ["MISTRAL_API_KEY"])
+    print(f"voices available: {len(list_voices(client))} (first page)")
 
-    voices = list_voices(client)
-    assert voices, "no voices available from the API"
-    voice = voices[0]
-    print(f"voice: id={voice.id} name={voice.name}")
-
-    audio = synthesize(client, "Hello from Mistral Studio.", voice.id)
-    out = Path(__file__).parent / "output.mp3"
+    audio = synthesize(client, TEXT, VOICE_ID)
+    out = Path(__file__).with_name(f"reply.{RESPONSE_FORMAT}")
     out.write_bytes(audio)
-    print(f"wrote {len(audio)} bytes to {out}")
+    print(f"wrote {len(audio)} bytes to {out.name}, first four bytes {audio[:4]!r}")
 
     assert len(audio) > 1000, "audio output suspiciously small"
+    assert audio.startswith(HEADERS.get(RESPONSE_FORMAT, (b"",))), "file header is wrong: decode before you write"
     print("TASK7 PASS")
 
 

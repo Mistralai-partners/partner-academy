@@ -19,10 +19,12 @@ Source: platform-docs-public public/studio-api/agents/agents-api.md (pinned
 import os
 import sys
 
+from pathlib import Path
+
 from dotenv import load_dotenv
 from mistralai.client import Mistral
 
-load_dotenv()
+load_dotenv(Path(__file__).with_name(".env"))  # this folder's .env only, never a parent folder's
 MODEL = "mistral-small-latest"
 
 # The standing behavior the agent must apply on every turn.

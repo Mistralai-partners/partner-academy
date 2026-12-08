@@ -1,59 +1,64 @@
 #!/usr/bin/env python
 """Task 3 (SOLUTION) - Turn a document into structured data with Document AI.
 
-Behavior (maps to MAIS-200 B2, FKC Q5/Q6): plain OCR gives you text; to get typed
-fields a downstream system can rely on, pass a Pydantic model as
-`document_annotation_format`. The OCR result then carries a `document_annotation`
-JSON string that parses straight into your schema.
+Behavior (maps to MAIS-200 Lessons 4 and 5): plain OCR gives you text; to get typed fields a
+downstream system can rely on, describe them as a JSON schema (DOC_SCHEMA), wrap it as a JSON
+schema response format (DOC_FORMAT) and pass it as `document_annotation_format`. The OCR result
+then carries `document_annotation`, a JSON string that json.loads turns into a dict of fields.
+For documents with merged-cell tables, add `table_format="html"` to the same call (Lesson 5).
 
-Grounded production note (grounded, not on the pinned SDK): for documents with
-merged-cell tables, `ocr.process(..., table_format="html")` preserves table
-structure instead of flattening it. That parameter is documented (basic_ocr.md)
-but is not exposed in mistralai==2.9.4, so it is omitted from the runnable call
-below and taught here only.
-
-Grounded SDK calls (mistralai==2.9.4, verified live):
-  - from mistralai.extra import response_format_from_pydantic_model
+Grounded SDK calls (mistralai==2.9.4, checked against the installed package):
   - client.ocr.process(model="mistral-ocr-latest",
         document=DocumentURLChunk(document_url=...),
-        document_annotation_format=response_format_from_pydantic_model(Model),
-        pages=[0])
-        -> response.document_annotation  (JSON string matching Model)
-Source: platform-docs-public public/studio-api/document-processing/annotations.md
-        + basic_ocr.md (pinned) + context7.
+        document_annotation_format={"type": "json_schema",
+                                    "json_schema": {"name": ..., "schema": {...}}},
+        table_format=None | "markdown" | "html")
+        -> response.document_annotation  (JSON string matching the schema)
+  - DOC_FORMAT has the shape mistralai.extra.response_format_from_pydantic_model returns.
+Source: platform-docs-public annotations.mdx + basic_ocr.mdx + the installed package.
+Live only: needs MISTRAL_API_KEY in this folder's .env or the environment.
 """
 import json
 import os
 import sys
-from typing import List
+from pathlib import Path
 
 from dotenv import load_dotenv
 from mistralai.client import Mistral
 from mistralai.client.models import DocumentURLChunk
-from mistralai.extra import response_format_from_pydantic_model
-from pydantic import BaseModel, Field
 
-load_dotenv()
+load_dotenv(Path(__file__).with_name(".env"))  # this folder's .env only, never a parent folder's
 
-# A stable public document to extract from (first page only, to stay cheap/fast).
+# A stable, publicly hosted document to extract from.
 DOC_URL = "https://arxiv.org/pdf/2201.04234"
 
+DOC_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "language": {"type": "string", "description": "The primary language of the document."},
+        "title": {"type": "string", "description": "The document title."},
+        "keywords": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "A few key topic words.",
+        },
+    },
+    "required": ["language", "title", "keywords"],
+}
 
-class DocMeta(BaseModel):
-    language: str = Field(..., description="The primary language of the document.")
-    title: str = Field(..., description="The document title.")
-    keywords: List[str] = Field(..., description="A few key topic words.")
+DOC_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {"name": "DocMeta", "schema": DOC_SCHEMA},
+}
 
 
 def extract(client):
-    """OCR the first page and return the typed annotation."""
     resp = client.ocr.process(
         model="mistral-ocr-latest",
         document=DocumentURLChunk(document_url=DOC_URL),
-        document_annotation_format=response_format_from_pydantic_model(DocMeta),
-        pages=[0],
+        document_annotation_format=DOC_FORMAT,
     )
-    return resp.document_annotation
+    return json.loads(resp.document_annotation)
 
 
 def main():
@@ -61,12 +66,10 @@ def main():
     annotation = extract(client)
     print(f"document_annotation={annotation!r}")
 
-    # Acceptance contract: we got a structured annotation that parses into DocMeta.
+    # Acceptance contract: the schema was applied and the fields hold real content.
     assert annotation, "no structured annotation returned (document_annotation_format not applied)"
-    meta = DocMeta.model_validate_json(annotation)
-    assert meta.language, "language field empty"
-    assert meta.title, "title field empty"
-    print(f"PARSED language={meta.language!r} title={meta.title!r} keywords={meta.keywords}")
+    assert annotation.get("language"), "language field empty"
+    assert annotation.get("title"), "title field empty"
     print("TASK3 PASS")
 
 

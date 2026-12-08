@@ -1,355 +1,218 @@
 #!/usr/bin/env python
-"""Task 8 (SOLUTION) - Query the Observability API for production traffic.
+"""Task 8 (SOLUTION) - Find slow requests with the Trace Explorer's search expression language.
 
-Behavior (maps to MAIS-200 L10): search chat-completion events using filters
-(timestamp range, model name, tool invocations, latency). The Observability API
-gives you a paginated view of real traffic flowing through your agents.
+Behavior (maps to MAIS-200 Lesson 10): every request is a trace of OpenTelemetry spans. You
+search traces with one expression, such as
+    service_name = 'mistralai_sdk' AND duration_ns > 5000000000
+then open the slowest match and read which span took the time. The same expression works in
+Studio (Observe, then Traces) and from code.
 
-Note: Observability requires Enterprise-tier admin access. The code is
-structurally correct and grounded in the SDK; it will return results only from
-accounts that have observability enabled. Non-Enterprise accounts get a 404.
+Live mode (Enterprise organization, the Org Admin, Workspace Admin or Observability Viewer
+role, and the SDK's telemetry extra: --with 'mistralai[telemetry]==2.9.4' in the run command):
+the script searches your traces through the traces API. Traces from a client instrumented
+with configure_telemetry(client) carry service_name 'mistralai_sdk' in mistralai==2.9.4 (the SDK
+hard-codes it), so the live expression searches that name.
 
-Offline mode: when MISTRAL_API_KEY is unset OR the observability call returns
-404/403, load ../../../data/MAIS-200/traces.json, evaluate the same filter
-expression, print matching traces sorted by duration_ns and the longest span
-of the slowest match, print "TASK8 PASS (offline, shipped trace list)".
+Offline mode (--offline, no MISTRAL_API_KEY, or no access to traces): the script evaluates the same
+expression language on the shipped exported trace list, data/MAIS-200/traces.json, whose
+services set their own names (triage-agent, billing-agent, support-agent), prints the matches
+sorted by duration_ns and the longest span of the slowest match, then prints
+"TASK8 PASS (offline, shipped trace list)".
 
-Grounded SDK calls (mistralai==2.9.4, verified live 2026-09-01):
-  - client.beta.observability.chat_completion_events.search(
-        search_params={"filters": {...}},
-        extra_fields=["model_name"],
-        page_size=20)
-    -> .completion_events.results (list of event objects with .event_id)
-Source: context7 /mistralai/client-python docs/sdks/chatcompletionevents/README.md.
+Grounded SDK calls (mistralai==2.9.4, checked against the installed package):
+  - from mistralai.extra.observability import configure_telemetry; configure_telemetry(client)
+  - client.beta.observability.traces.search(search_expression=..., from_=..., to=..., page_size=...)
+        -> GetTraces: .traces.results is a list of GetTrace (.trace_id, .service_name,
+           .duration_ns, .status_code, .models_used)
+  - client.beta.observability.traces.get_trace_spans(trace_id=..., from_=..., to=...)
+        -> GetSpans: .spans.results is a list of GetSpan (.span_name, .span_kind, .duration_ns,
+           .status_code, .request_model, .span_attributes)
+Source: platform-docs-public explorer.mdx and traces.mdx (search expression language, fields,
+roles, 30-day retention) + the installed mistralai==2.9.4 package.
 """
 import json
 import os
+import re
 import sys
+from datetime import datetime, timedelta, timezone
+
+# The expressions from Lesson 10. Durations are in nanoseconds: 5 s = 5000000000.
+SLOW_SDK = "service_name = 'mistralai_sdk' AND duration_ns > 5000000000"
+SLOW_TRIAGE = "service_name = 'triage-agent' AND duration_ns > 5000000000"
+SMALL_MODEL = "span_attributes['gen_ai.request.model'] = 'mistral-small-latest'"
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TRACE_FILE = os.path.join(HERE, "..", "..", "..", "..", "data", "MAIS-200", "traces.json")
 
 
-def load_traces(path):
-    """Load traces from a JSON file."""
+def build_filter(*conditions):
+    """Join conditions with AND into one search expression."""
+    return " AND ".join(c.strip() for c in conditions if c and c.strip())
+
+
+# ---------------------------------------------------------------- offline evaluator
+# A small evaluator for the subset of the search expression language this lab uses:
+# conditions joined by AND or OR (no parentheses), on service_name, status_code, duration_ns,
+# error_message, models_used and span_attributes['...'] (true when any span matches).
+
+_COND = re.compile(
+    r"""^\s*(?P<field>span_attributes\[['"](?P<attr>[^'"]+)['"]\]|\w+)\s*"""
+    r"""(?P<op>>=|<=|!=|=|>|<|NOT\s+ILIKE|NOT\s+LIKE|ILIKE|LIKE|NOT\s+CONTAINS|CONTAINS)\s*"""
+    r"""(?P<value>'[^']*'|"[^"]*"|-?\d+(?:\.\d+)?)\s*$""",
+    re.IGNORECASE,
+)
+
+
+def parse_filter_string(expr):
+    """Parse an expression into OR-groups of AND-ed conditions: [[cond, ...], ...]."""
+    groups = []
+    for part in re.split(r"\s+OR\s+", expr.strip(), flags=re.IGNORECASE):
+        conds = []
+        for piece in re.split(r"\s+AND\s+", part, flags=re.IGNORECASE):
+            m = _COND.match(piece)
+            if not m:
+                raise ValueError(f"can't parse condition: {piece!r}")
+            raw = m.group("value")
+            value = raw[1:-1] if raw[0] in "'\"" else (float(raw) if "." in raw else int(raw))
+            conds.append({"field": m.group("field"), "attr": m.group("attr"),
+                          "op": re.sub(r"\s+", " ", m.group("op").upper()), "value": value})
+        groups.append(conds)
+    return groups
+
+
+def _like(text, pattern, ignore_case):
+    regex = "^" + ".*".join(re.escape(p) for p in pattern.split("%")) + "$"
+    return re.match(regex, text, re.IGNORECASE if ignore_case else 0) is not None
+
+
+def _compare(actual, op, value):
+    if actual is None:
+        return op.startswith("NOT") or op == "!="
+    if op in ("=", "!="):
+        return (actual == value) == (op == "=")
+    if op in (">", "<", ">=", "<="):
+        return {">": actual > value, "<": actual < value, ">=": actual >= value, "<=": actual <= value}[op]
+    text = str(actual)
+    if op.endswith("CONTAINS"):
+        hit = str(value) in text
+    else:
+        hit = _like(text, str(value), ignore_case=op.endswith("ILIKE"))
+    return not hit if op.startswith("NOT") else hit
+
+
+def _matches(trace, cond):
+    if cond["attr"]:  # span attribute: true when any span in the trace matches
+        return any(_compare((s.get("span_attributes") or {}).get(cond["attr"]), cond["op"], cond["value"])
+                   for s in trace.get("spans", []))
+    field = cond["field"]
+    if field == "models_used":
+        models = {trace.get("model")} | {s.get("model") for s in trace.get("spans", [])}
+        return any(_compare(m, cond["op"], cond["value"]) for m in models if m)
+    return _compare(trace.get(field), cond["op"], cond["value"])
+
+
+def evaluate_filter_expression(trace, expr):
+    """True when the trace matches the expression."""
+    return any(all(_matches(trace, c) for c in group) for group in parse_filter_string(expr))
+
+
+def load_traces(path=TRACE_FILE):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
-def filter_traces_offline(traces, filters):
-    """Filter traces using the offline filter expression."""
-    # Build filter conditions from the filters dict
-    conditions = []
-    
-    # Parse AND conditions
-    if "AND" in filters:
-        for cond in filters["AND"]:
-            conditions.append(cond)
-    else:
-        # Single condition
-        if isinstance(filters, dict) and "field" in filters:
-            conditions.append(filters)
-        elif isinstance(filters, list):
-            conditions.extend(filters)
-    
-    matched = []
-    for trace in traces:
-        if matches_all_conditions(trace, conditions):
-            matched.append(trace)
-    
-    return matched
-
-
-def matches_all_conditions(trace, conditions):
-    """Check if a trace matches all conditions."""
-    for cond in conditions:
-        if not matches_condition(trace, cond):
-            return False
-    return True
-
-
-def matches_condition(trace, condition):
-    """Check if a trace matches a single condition."""
-    field = condition.get("field", "")
-    op = condition.get("op", "")
-    value = condition.get("value")
-    
-    # Map field names to trace properties
-    field_map = {
-        "model_name": "model",
-        "total_time_elapsed": "duration_ns",
-        "service_name": "service_name",
-        "status_code": "status_code",
-    }
-    
-    trace_field = field_map.get(field, field)
-    trace_value = get_nested_value(trace, trace_field)
-    
-    if op == "eq":
-        return trace_value == value
-    elif op == "gt":
-        return trace_value > value
-    elif op == "lt":
-        return trace_value < value
-    elif op == "ge":
-        return trace_value >= value
-    elif op == "le":
-        return trace_value <= value
-    elif op == "contains":
-        return value.lower() in str(trace_value).lower()
-    
-    return False
-
-
-def get_nested_value(obj, path):
-    """Get a value from a nested object using dot notation or direct key."""
-    if "." in path:
-        parts = path.split(".")
-        current = obj
-        for part in parts:
-            if current is None:
-                return None
-            if isinstance(current, dict):
-                current = current.get(part)
-            else:
-                return None
-        return current
-    return obj.get(path)
-
-
-def match_span_attributes(span, attr_key, attr_value, op="CONTAINS"):
-    """Match span attributes with the given operator."""
-    span_attrs = span.get("span_attributes", {})
-    actual_value = span_attrs.get(attr_key, "")
-    
-    if op == "CONTAINS":
-        return attr_value.lower() in str(actual_value).lower()
-    elif op == "EQ":
-        return actual_value == attr_value
-    
-    return False
-
-
-def evaluate_filter_expression(trace, filter_expr):
-    """Evaluate a filter expression string against a trace."""
-    # For now, use the simple condition matching
-    # This handles expressions like: status_code = 'Error', duration_ns > 5000000000
-    # span_attributes['gen_ai.request.model'] CONTAINS 'mistral-small'
-    
-    # Parse the expression (simplified parser)
-    conditions = parse_filter_string(filter_expr)
-    
-    # Check trace-level conditions
-    for cond in conditions:
-        field = cond.get("field")
-        if field and "." not in field:  # Trace-level field
-            if not matches_condition(trace, cond):
-                return False
-        elif field and "span_attributes" in field:
-            # Check if ANY span matches the span condition
-            span_field = field.replace("span_attributes.", "")
-            # Get the operator and value
-            op = cond.get("op", "CONTAINS")
-            value = cond.get("value", "")
-            
-            found = False
-            for span in trace.get("spans", []):
-                if match_span_attributes(span, span_field, value, op):
-                    found = True
-                    break
-            if not found:
-                return False
-    
-    return True
-
-
-def parse_filter_string(expr):
-    """Parse a simple filter string into conditions."""
-    # This is a simplified parser for the specific expressions we need
-    # Expected formats:
-    # - status_code = 'Error'
-    # - duration_ns > 5000000000
-    # - span_attributes['gen_ai.request.model'] CONTAINS 'mistral-small'
-    # - service_name = 'triage-agent'
-    
-    conditions = []
-    
-    # Handle AND expressions
-    if " AND " in expr:
-        parts = expr.split(" AND ")
-    else:
-        parts = [expr]
-    
-    for part in parts:
-        part = part.strip()
-        if not part:
-            continue
-        
-        # Check for span_attributes
-        if "span_attributes[" in part:
-            # Format: span_attributes['gen_ai.request.model'] CONTAINS 'mistral-small'
-            import re
-            match = re.match(r"span_attributes\[['\"](.*?)['\"]\]\s+(CONTAINS|EQ)\s+['\"](.*?)['\"]", part)
-            if match:
-                attr_key = match.group(1)
-                op = match.group(2)
-                value = match.group(3)
-                conditions.append({
-                    "field": f"span_attributes.{attr_key}",
-                    "op": op,
-                    "value": value
-                })
-        else:
-            # Check for field op value pattern
-            # field = 'value' or field > value or field < value
-            import re
-            match = re.match(r"(\w+)\s*(=|>|<|>=|<=)\s*['\"](.*?)['\"]", part)
-            if match:
-                field = match.group(1)
-                op = match.group(2)
-                value = match.group(3)
-                conditions.append({
-                    "field": field,
-                    "op": op,
-                    "value": value
-                })
-            else:
-                # Try without quotes
-                match = re.match(r"(\w+)\s*(=|>|<|>=|<=)\s*(\S+)", part)
-                if match:
-                    field = match.group(1)
-                    op = match.group(2)
-                    value = match.group(3)
-                    # Try to convert value to number
-                    try:
-                        if "." in value:
-                            value = float(value)
-                        else:
-                            value = int(value)
-                    except ValueError:
-                        pass
-                    conditions.append({
-                        "field": field,
-                        "op": op,
-                        "value": value
-                    })
-    
-    return conditions
-
-
-def build_filter(model_name=None, min_latency_ms=None):
-    """Build an AND-filter dict for common observability queries."""
-    conditions = []
-    if model_name:
-        conditions.append({"field": "model_name", "op": "eq", "value": model_name})
-    if min_latency_ms is not None:
-        conditions.append({"field": "total_time_elapsed", "op": "gt", "value": min_latency_ms})
-    return {"AND": conditions} if conditions else {}
-
-
-def search_events(client, filters, extra_fields=None, page_size=20):
-    """Search observability events with the given filter dict."""
-    return client.beta.observability.chat_completion_events.search(
-        search_params={"filters": filters},
-        extra_fields=extra_fields or ["model_name"],
-        page_size=page_size,
-    )
-
-
-def offline_mode():
-    """Run in offline mode using the shipped trace data."""
-    here = os.path.dirname(os.path.abspath(__file__))
-    trace_file = os.path.join(here, "..", "..", "..", "..", "data", "MAIS-200", "traces.json")
-    
-    if not os.path.exists(trace_file):
-        print(f"ERROR: offline trace file not found at {trace_file}")
+def offline_mode(expr=SLOW_TRIAGE):
+    """Search the shipped trace list with the expression and read the slowest match."""
+    if not os.path.exists(TRACE_FILE):
+        print(f"ERROR: offline trace file not found at {TRACE_FILE}")
         return False
-    
-    traces = load_traces(trace_file)
-    
-    # Use the same filter: model_name="mistral-small-latest", min_latency_ms=500
-    # But for the offline mode, we want to demonstrate the full capability
-    # Let's use: service_name = 'triage-agent' AND duration_ns > 5000000000
-    # This should match tr_9fb
-    
-    # Build filter for the demonstration
-    filters = build_filter(model_name="mistral-small-latest", min_latency_ms=500)
-    print(f"filters={filters}")
-    
-    # Filter traces
-    matched = filter_traces_offline(traces, filters)
-    print(f"events returned: {len(matched)}")
-    
-    # Sort by duration_ns descending
-    matched.sort(key=lambda t: t["duration_ns"], reverse=True)
-    
-    for ev in matched[:3]:
-        print(f"  trace_id={ev['trace_id']} service_name={ev['service_name']} duration_ns={ev['duration_ns']}")
-    
-    # Also demonstrate the FKC filter: triage traces slower than 5s
-    # Filter: service_name = 'triage-agent' AND duration_ns > 5000000000
-    fkc_filters = {
-        "AND": [
-            {"field": "service_name", "op": "eq", "value": "triage-agent"},
-            {"field": "duration_ns", "op": "gt", "value": 5000000000}
-        ]
-    }
-    fkc_matched = filter_traces_offline(traces, fkc_filters)
-    
-    if fkc_matched:
-        print("\n--- FKC: triage traces slower than 5s ---")
-        fkc_matched.sort(key=lambda t: t["duration_ns"], reverse=True)
-        slowest = fkc_matched[0]
-        print(f"Slowest match: trace_id={slowest['trace_id']} duration_ns={slowest['duration_ns']}")
-        
-        # Find the longest span
-        longest_span = max(slowest["spans"], key=lambda s: s["duration_ns"])
-        print(f"Longest span: name={longest_span['name']} kind={longest_span.get('kind', 'unknown')} duration_ns={longest_span['duration_ns']}")
-    
+    traces = load_traces()
+    matched = sorted((t for t in traces if evaluate_filter_expression(t, expr)),
+                     key=lambda t: t["duration_ns"], reverse=True)
+    print(f"expression: {expr}")
+    print(f"traces matched: {len(matched)}")
+    for t in matched:
+        print(f"  trace_id={t['trace_id']} service_name={t['service_name']} "
+              f"status_code={t['status_code']} duration_ns={t['duration_ns']}")
+    if not matched:
+        print("No trace matches. Widen the expression or check the service name.")
+        return False
+    slowest = matched[0]
+    longest = max(slowest["spans"], key=lambda s: s["duration_ns"])
+    print(f"slowest match: trace_id={slowest['trace_id']} duration_ns={slowest['duration_ns']}")
+    print(f"longest span: name={longest['name']} kind={longest.get('kind')} "
+          f"duration_ns={longest['duration_ns']} model={longest.get('model')}")
     print("TASK8 PASS (offline, shipped trace list)")
     return True
 
 
+# ---------------------------------------------------------------- live mode
+def search_events(client, expr, days=7, page_size=20):
+    """Search traces with a search expression through the traces API (observability)."""
+    to = datetime.now(timezone.utc)
+    resp = client.beta.observability.traces.search(
+        search_expression=expr, from_=to - timedelta(days=days), to=to, page_size=page_size,
+    )
+    return resp.traces.results or []
+
+
+def longest_span(client, trace, days=7):
+    to = datetime.now(timezone.utc)
+    resp = client.beta.observability.traces.get_trace_spans(
+        trace_id=trace.trace_id, from_=to - timedelta(days=days), to=to,
+    )
+    spans = resp.spans.results or []
+    return max(spans, key=lambda s: s.duration_ns) if spans else None
+
+
+def live_mode(client, expr=SLOW_SDK):
+    traces = sorted(search_events(client, expr), key=lambda t: t.duration_ns, reverse=True)
+    print(f"expression: {expr}")
+    print(f"traces matched: {len(traces)}")
+    for t in traces[:5]:
+        print(f"  trace_id={t.trace_id} service_name={t.service_name} "
+              f"status_code={t.status_code} duration_ns={t.duration_ns}")
+    if traces:
+        span = longest_span(client, traces[0])
+        if span is not None:
+            print(f"longest span: name={span.span_name} kind={span.span_kind} "
+                  f"duration_ns={span.duration_ns} model={span.request_model}")
+    else:
+        print("No trace matches. Widen the time range, or run a few slow requests first.")
+    print("TASK8 PASS")
+
+
 def main():
-    api_key = os.environ.get("MISTRAL_API_KEY")
-    
-    # If no API key, run offline
-    if not api_key:
-        print("No MISTRAL_API_KEY set, running offline mode...")
-        success = offline_mode()
-        if not success:
-            sys.exit(1)
-        return
-    
+    if "--offline" in sys.argv:
+        sys.exit(0 if offline_mode() else 1)
     try:
-        from mistralai.client import Mistral
-        client = Mistral(api_key=api_key)
-
-        filters = build_filter(model_name="mistral-small-latest", min_latency_ms=500)
-        print(f"filters={filters}")
-
-        try:
-            result = search_events(client, filters)
-            events = result.completion_events.results if result.completion_events else []
-            print(f"events returned: {len(events)}")
-            for ev in events[:3]:
-                print(f"  event_id={ev.event_id}")
-        except Exception as e:
-            err = str(e).lower()
-            if "not found" in err or "403" in err or "401" in err or "responsevalidation" in err:
-                print(f"SKIP: observability not available on this account ({type(e).__name__})")
-                # Fall back to offline mode
-                success = offline_mode()
-                if not success:
-                    sys.exit(1)
-                return
-            raise
-
-        print("TASK8 PASS")
-        
+        from dotenv import load_dotenv
+        load_dotenv(os.path.join(HERE, ".env"))  # this folder's .env only, never a parent folder's
     except ImportError:
-        # Mistral SDK not available, run offline
-        print("Mistral SDK not available, running offline mode...")
-        success = offline_mode()
-        if not success:
-            sys.exit(1)
+        pass
+    api_key = os.environ.get("MISTRAL_API_KEY")
+    if not api_key:
+        print("No MISTRAL_API_KEY set: running offline on the shipped trace list.")
+        sys.exit(0 if offline_mode() else 1)
+
+    from mistralai.client import Mistral
+
+    client = Mistral(api_key=api_key)
+    try:
+        from mistralai.extra.observability import configure_telemetry
+        configure_telemetry(client)  # requests from this client are now recorded as traces
+    except (ImportError, RuntimeError) as e:  # TelemetryConfigurationError is a RuntimeError
+        print(f"SKIP: telemetry isn't installed ({e}).")
+        print("Run with --with 'mistralai[telemetry]==2.9.4' for the live search. Running offline.")
+        sys.exit(0 if offline_mode() else 1)
+    try:
+        live_mode(client)
+    except Exception as e:  # noqa: BLE001
+        err = str(e).lower()
+        if any(s in err for s in ("401", "403", "404", "not found", "forbidden", "unauthorized")):
+            print(f"SKIP: traces not available on this account ({type(e).__name__}); running offline.")
+            sys.exit(0 if offline_mode() else 1)
+        raise
 
 
 if __name__ == "__main__":

@@ -18,19 +18,21 @@ Read the scripts before you run anything:
 - `app/t1_reliable_agent.py` - build a reliable agent (`beta.agents.create` with
   `instructions` + `completion_args`).
 - `app/t2_tools_function_result.py` - give an agent a tool and return its result
-  (`FunctionResultEntry` with matching `tool_call_id`).
+  (`FunctionResultEntry` with matching `tool_call_id`), then a handoff section: a thread
+  kept with `conversations.append` and a handoff granted on the orchestrator.
 - `app/t3_document_to_structured.py` - extract structured data from a document
-  (`ocr.process` + Pydantic `document_annotation_format`).
+  (`ocr.process` + a JSON schema in `document_annotation_format`).
 - `app/t4_rag_knowledge_base.py` - build a small RAG knowledge base
   (`mistral-embed` + cosine retrieval + grounded answer).
-- `app/t5_guardrails_moderation.py` - guardrail inputs with the Moderation API
-  (`classifiers.moderate` input gate).
+- `app/t5_guardrails_moderation.py` - guardrails at build time (a `moderation_llm_v2`
+  guardrail attached to the agent; a blocked input fails with a 403). Offline mode included.
 - `app/t6_transcribe_audio.py` - transcribe audio with Voxtral
   (`audio.transcriptions.complete` + diarization + context bias).
 - `app/t7_text_to_speech.py` - convert text to speech with Voxtral TTS
-  (`audio.voices.list` + `audio.speech.complete` + base64 decode).
-- `app/t8_observe_traffic.py` - query the Observability API for production traffic
-  (`beta.observability.chat_completion_events.search` + filters). Enterprise tier.
+  (`voxtral-mini-tts-3-0`, preset voice `gb_jane_neutral`, base64 decode, file header check).
+- `app/t8_observe_traffic.py` - search traces with the Trace Explorer's search expression
+  language (`beta.observability.traces.search(search_expression=...)`). Enterprise tier;
+  offline mode on the shipped trace list included.
 
 ## Get the lab files
 
@@ -39,8 +41,8 @@ git clone https://github.com/Mistralai-partners/partner-academy.git
 cd partner-academy/labs/mais/MAIS-200/app
 ```
 
-Set `MISTRAL_API_KEY` in your environment (or a `.env` in this folder) for the
-live run steps. Already cloned the repo for another lab? Just `cd` into this
+Set `MISTRAL_API_KEY` in your environment, or in a `.env` in this folder, for the
+live run steps. The scripts read only this folder's `.env`, never one in a parent folder. Already cloned the repo for another lab? Just `cd` into this
 folder instead.
 
 ## Read it, run it, check it
@@ -51,11 +53,20 @@ uv run --no-project --with 'mistralai==2.9.4' --with python-dotenv python t1_rel
 
 # 2. Run all eight live (each hits the real Mistral API):
 for f in t[1-8]_*.py; do
-  uv run --no-project --with 'mistralai==2.9.4' --with python-dotenv python "$f"
+  uv run --no-project --with 'mistralai[telemetry]==2.9.4' --with python-dotenv --with brotli==1.1.0 python "$f"
 done
 
 # 3. Confirm the end state (offline, no API key needed):
 python3 verify.py                        # RESULT: PASS
+```
+
+**Live or offline.** t1, t2, t3, t4, t6 and t7 are live only: without a key they stop with a
+`KeyError`, they never fake a pass. t5 and t8 run live when a key is set and offline when it
+isn't; add `--offline` to force offline on the shipped data even when a key is set:
+
+```bash
+python3 t5_guardrails_moderation.py --offline   # TASK5 PASS (offline)
+python3 t8_observe_traffic.py --offline         # TASK8 PASS (offline, shipped trace list)
 ```
 
 `verify.py` is offline and deterministic: it confirms the correct SDK imports,
@@ -67,13 +78,13 @@ never depends on a live model call.
 | Script | Course behavior | Feature |
 |---|---|---|
 | t1 | B1 - reliable agent | `beta.agents.create` with `instructions` + `completion_args` |
-| t2 | B1 - tools + state | function tool + `FunctionResultEntry` + `conversations.append` |
-| t3 | B2 - document extraction | `ocr.process` + `document_annotation_format` (Pydantic) |
+| t2 | B1 - tools + state | function tool + `FunctionResultEntry` + `conversations.append` + handoff |
+| t3 | B2 - document extraction | `ocr.process` + `document_annotation_format` (JSON schema) |
 | t4 | B3 - RAG knowledge base | `mistral-embed` + cosine retrieval + grounded/refuse |
-| t5 | B5 - guardrail | `classifiers.moderate` input gate |
+| t5 | B5 - guardrail | `guardrails=[moderation_llm_v2]` on the agent, 403 on block |
 | t6 | B4 - transcribe audio | `audio.transcriptions.complete` + diarization |
-| t7 | B4 - text to speech | `audio.voices.list` + `audio.speech.complete` |
-| t8 | B5 - observability | `beta.observability.chat_completion_events.search` |
+| t7 | B4 - text to speech | `audio.speech.complete` + `voice_id` + base64 decode |
+| t8 | B5 - observability | `beta.observability.traces.search(search_expression=...)` |
 
 ## Lab data (data/MAIS-200/)
 
@@ -103,8 +114,11 @@ synthetic traces. The slowest triage trace (tr_9fb, 6.41s) has its longest span 
 model call itself (kind: llm/gen_ai), so the FKC expression 
 `span_attributes['gen_ai.request.model'] CONTAINS 'mistral-small'` works correctly.
 
-Filter expression language supported: `status_code = 'Error'`, `duration_ns > 5000000000`,
-`span_attributes['gen_ai.request.model'] CONTAINS 'mistral-small'`, `service_name`.
+Offline, t8 evaluates the same search expression language as the Trace Explorer on this file:
+conditions joined by `AND` or `OR` (no parentheses) on `service_name`, `status_code`, `duration_ns`,
+`error_message`, `models_used` and `span_attributes['...']`, with `=`, `!=`, `<`, `<=`, `>`, `>=`,
+`LIKE`, `ILIKE` and `CONTAINS`. Live, it sends the expression to
+`client.beta.observability.traces.search(search_expression=...)`.
 
 ### sample_inputs.json
 
@@ -124,22 +138,28 @@ Each entry includes:
 
 ### Offline modes
 
-When `MISTRAL_API_KEY` is unset OR the API returns 404/403:
+When `MISTRAL_API_KEY` is unset, `--offline` is passed, or the API returns 401/403/404:
 
 - **t8_observe_traffic.py**: loads `../../../data/MAIS-200/traces.json`, evaluates the same
-  filter expression, prints matching traces sorted by `duration_ns` and the longest span
+  search expression, prints matching traces sorted by `duration_ns` and the longest span
   of the slowest match, prints `TASK8 PASS (offline, shipped trace list)`.
 
 - **t5_guardrails_moderation.py**: loads `../../../data/MAIS-200/sample_inputs.json`,
-  prints each input's expected category check against the guardrail config,
-  prints `TASK5 PASS (offline)`.
+  prints each input's expected category check against the guardrail config, then replays
+  `../../../data/MAIS-200/guardrail_decisions.json` (decisions recorded from live runs of the
+  guarded agent: the input, the 403 and the violated categories), prints `TASK5 PASS (offline)`.
 
 All offline operations are fully deterministic and use only the shipped synthetic data.
 
 ## Notes
 
 - Use `mistralai==2.9.4` (2.x import: `from mistralai.client import Mistral`).
-- t6 requires a `sample_audio.mp3` in the `app/` folder for the live run.
+- t3 needs `--with brotli==1.1.0` in its run command. Without it, a fresh environment can pick
+  up `brotlicffi` 1.2, and the OCR response fails to decode with
+  `brotli: decoder process called with data when 'can_accept_more_data()' is False`.
+- t8 needs the telemetry extra for the live run: `--with 'mistralai[telemetry]==2.9.4'`.
+  Without it, t8 says so and runs offline.
+- t6 makes its own sample audio with Voxtral text to speech; there is no audio file to add.
 - t8 requires Enterprise-tier admin access for live results; passes structurally
   on all accounts. Offline mode works without Enterprise access.
 - All SDK calls are grounded in context7 `/mistralai/client-python` and
