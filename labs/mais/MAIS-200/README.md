@@ -29,7 +29,7 @@ Read the scripts before you run anything:
 - `app/t6_transcribe_audio.py` - transcribe audio with Voxtral
   (`audio.transcriptions.complete` + diarization + context bias).
 - `app/t7_text_to_speech.py` - convert text to speech with Voxtral TTS
-  (`voxtral-mini-tts-3-0`, preset voice `gb_jane_neutral`, base64 decode, file header check).
+  (`voxtral-mini-tts-3-0`, preset voice `gb_jane_neutral`, base64 decode, check the file is no longer base64 text).
 - `app/t8_observe_traffic.py` - search traces with the Trace Explorer's search expression
   language (`beta.observability.traces.search(search_expression=...)`). Enterprise tier;
   offline mode on the shipped trace list included.

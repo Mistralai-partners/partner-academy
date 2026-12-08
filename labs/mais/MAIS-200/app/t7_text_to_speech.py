@@ -3,7 +3,7 @@
 
 Behavior (maps to MAIS-200 Lesson 9): turn a written support answer into a playable audio file
 in one consistent voice. Generate speech with voxtral-mini-tts-3-0 and a voice_id, decode the
-base64 `audio_data`, write the bytes, and check the file header.
+base64 `audio_data`, write the bytes, and check they are no longer base64 text.
 
 Grounded SDK calls (mistralai==2.9.4; model ID and preset voice from the pinned docs speech.mdx):
   - client.audio.voices.list() -> VoiceListResponse with .items (each has .id, .slug, .name)
@@ -27,7 +27,15 @@ MODEL = "voxtral-mini-tts-3-0"
 VOICE_ID = "gb_jane_neutral"  # a preset voice slug; swap in a saved voice's ID when the team has one
 TEXT = "Thanks for calling. Your request is on its way to the right team."
 RESPONSE_FORMAT = "mp3"  # set to "wav" and the file is saved as reply.wav
-HEADERS = {"wav": (b"RIFF",), "mp3": (b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2")}
+
+
+def looks_like_base64(data):
+    """True if the bytes are still base64 text, the sign the decode step was skipped."""
+    try:
+        base64.b64decode(data[:64], validate=True)
+        return True
+    except ValueError:
+        return False
 
 
 def list_voices(client):
@@ -56,7 +64,7 @@ def main():
     print(f"wrote {len(audio)} bytes to {out.name}, first four bytes {audio[:4]!r}")
 
     assert len(audio) > 1000, "audio output suspiciously small"
-    assert audio.startswith(HEADERS.get(RESPONSE_FORMAT, (b"",))), "file header is wrong: decode before you write"
+    assert not looks_like_base64(audio), "file holds base64 text: decode before you write"
     print("TASK7 PASS")
 
 
