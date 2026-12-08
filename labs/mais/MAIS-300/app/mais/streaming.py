@@ -1,6 +1,6 @@
 """Fold a Mistral conversations event stream into a terminal final state.
 
-Grounded (mistralai==2.9.4): client.beta.conversations.start_stream(...) returns
+Grounded (mistralai==3.8.0): client.beta.conversations.start_stream(...) returns
 an EventStream of ConversationEvents. Each item has:
   - .event : the event-type string, one of
       conversation.response.started / message.output.delta /
@@ -10,7 +10,7 @@ an EventStream of ConversationEvents. Each item has:
   - .data  : the typed event payload (MessageOutputEvent, ResponseDoneEvent,
              ResponseErrorEvent, FunctionCallEvent, ToolExecution*Event, ...)
 
-The Analyze skill: a client must ACCUMULATE message deltas and TERMINATE on the
+The Evaluate skill: a client must ACCUMULATE message deltas and TERMINATE on the
 two terminal events (done AND error). Forgetting the error branch is the classic
 "the UI hangs on a failed turn" production bug.
 """

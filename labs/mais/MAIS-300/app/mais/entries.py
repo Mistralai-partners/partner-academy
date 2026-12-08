@@ -1,13 +1,13 @@
 """Restart a conversation from an earlier entry (safe branching).
 
-Grounded (mistralai==2.9.4):
+Grounded (mistralai==3.8.0):
   - client.beta.conversations.get_history(conversation_id=...) returns a
     ConversationHistory whose .entries are the ordered turns, each with an `id`.
   - client.beta.conversations.restart(conversation_id=..., inputs=...,
     from_entry_id=<entry.id>) returns a NEW ConversationResponse. Restart BRANCHES:
     it must yield a new conversation_id, leaving the original thread untouched.
 
-The Analyze skill: pick the correct branch point (the Nth turn of a given role),
+The Evaluate skill: pick the correct branch point (the Nth turn of a given role),
 and verify isolation (the restart produced a genuinely new conversation, not a
 mutation of the original).
 """

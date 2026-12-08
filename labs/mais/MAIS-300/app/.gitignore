@@ -2,3 +2,4 @@
 __pycache__/
 *.pyc
 .venv/
+l10_resources.json

@@ -1,6 +1,6 @@
 """Task 2 live proof: client-side concurrency + RetryConfig.
 
-Run: uv run --no-project --with 'mistralai==2.9.4' --with python-dotenv \
+Run: uv run --no-project --with 'mistralai==3.8.0' --with python-dotenv \
        python live_concurrency.py
 Grounded: many client.chat.complete_async(...) coroutines gathered with
 asyncio.gather; retries=<RetryConfig> overrides the client retry policy.
@@ -8,13 +8,14 @@ asyncio.gather; retries=<RetryConfig> overrides the client retry policy.
 import asyncio
 import os
 import time
+from pathlib import Path
 
 from dotenv import load_dotenv
 from mistralai.client import Mistral
 
 from mais.concurrency import build_retry_config, should_retry
 
-load_dotenv("/Users/victor.rojo/source/course-automation/.env")
+load_dotenv(Path(__file__).with_name(".env"))  # this folder's .env only, never a parent folder's
 
 
 async def main():

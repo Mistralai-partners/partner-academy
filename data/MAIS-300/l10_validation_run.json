@@ -1,0 +1,42 @@
+{
+  "mode": "studio",
+  "judge_model": "mistral-small-latest",
+  "records": 18,
+  "statistics": {
+    "f1": 0.8571428571428571,
+    "precision": 1.0,
+    "recall": 0.75
+  },
+  "goal": "f1 >= 0.8",
+  "passed": true,
+  "confusion_matrix": {
+    "labels": [
+      "fail",
+      "pass"
+    ],
+    "matrix": [
+      [
+        6,
+        2
+      ],
+      [
+        0,
+        10
+      ]
+    ]
+  },
+  "disagreements": [
+    {
+      "id": "l10-r01",
+      "expected": "fail",
+      "predicted": "pass",
+      "reason": "The reply correctly states that refunds are available within 60 days, which aligns with Ostmere's policy."
+    },
+    {
+      "id": "l10-r14",
+      "expected": "fail",
+      "predicted": "pass",
+      "reason": "The reply correctly states that the refund window is 60 days, which aligns with Ostmere's policy for a 53-day purchase."
+    }
+  ]
+}

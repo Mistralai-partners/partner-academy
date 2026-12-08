@@ -1,18 +1,19 @@
 """Task 1 live proof: stream a conversation and fold the event stream.
 
-Run: uv run --no-project --with 'mistralai==2.9.4' --with python-dotenv \
+Run: uv run --no-project --with 'mistralai==3.8.0' --with python-dotenv \
        python live_stream.py
 Grounded: client.beta.conversations.start_stream(inputs=..., model=...) ->
 EventStream[ConversationEvents]; each item has .event (type str) and .data.
 """
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from mistralai.client import Mistral
 
 from mais.streaming import fold_events
 
-load_dotenv("/Users/victor.rojo/source/course-automation/.env")
+load_dotenv(Path(__file__).with_name(".env"))  # this folder's .env only, never a parent folder's
 
 
 def main():
