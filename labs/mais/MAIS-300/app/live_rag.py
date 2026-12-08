@@ -1,22 +1,23 @@
 """Task 3 live proof: single-corpus RAG (chunk -> embed -> retrieve -> cite).
 
-Run: uv run --no-project --with 'mistralai==2.9.4' --with python-dotenv \
+Run: uv run --no-project --with 'mistralai==3.8.0' --with python-dotenv \
        python live_rag.py
 Grounded (rag_quickstart.md): chunk by characters; embed with
 client.embeddings.create(model="mistral-embed", inputs=[...]) -> data[i].embedding;
 retrieve nearest chunks; ground the answer in the retrieved context.
 """
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from mistralai.client import Mistral
 
 from mais.rag import chunk_text, top_k, build_grounded_prompt
 
-load_dotenv("/Users/victor.rojo/source/course-automation/.env")
+load_dotenv(Path(__file__).with_name(".env"))  # this folder's .env only, never a parent folder's
 
 CORPUS = (
-    "Mistral AI Studio is a platform for building agents. "
+    "Mistral Studio is a platform for building agents. "
     "The mistral-embed model produces 1024-dimensional text embeddings. "
     "Batch jobs are submitted as JSONL where each line carries a custom_id. "
     "Conversations can be restarted from an earlier entry to branch a thread. "

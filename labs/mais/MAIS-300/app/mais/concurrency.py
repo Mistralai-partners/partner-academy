@@ -1,6 +1,6 @@
 """Client-side concurrency policy and retry configuration for Mistral chat.
 
-Grounded (mistralai==2.9.4):
+Grounded (mistralai==3.8.0):
   - from mistralai.client.utils import RetryConfig, BackoffStrategy
       RetryConfig(strategy: str, backoff: BackoffStrategy, retry_connection_errors: bool)
       BackoffStrategy(initial_interval, max_interval, exponent, max_elapsed_time)  # ms
@@ -8,7 +8,7 @@ Grounded (mistralai==2.9.4):
   - Concurrency = many client.chat.complete_async(...) coroutines gathered with
     asyncio.gather (see live_concurrency.py).
 
-The Analyze skill: an idempotent read like a chat completion should retry only
+The Evaluate skill: an idempotent read like a chat completion should retry only
 TRANSIENT failures (429 + 5xx). Retrying a 4xx client error just burns quota and
 delays the real error surfacing.
 """

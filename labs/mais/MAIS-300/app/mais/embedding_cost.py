@@ -1,6 +1,6 @@
 """Embedding storage trade-off: output_dimension x output_dtype -> bytes/vector.
 
-Grounded (mistralai==2.9.4): client.embeddings.create(model="mistral-embed",
+Grounded (mistralai==3.8.0): client.embeddings.create(model="mistral-embed",
 output_dimension=<int>, output_dtype=<"float"|"int8"|"uint8"|"binary"|"ubinary">).
 Reducing the dimension and/or quantizing the dtype trades a little accuracy for a
 large storage/scan saving at corpus scale.
@@ -10,7 +10,7 @@ Bytes per component:
   int8 / uint8     -> 1 byte
   binary / ubinary -> 1 BIT, packed 8 components per byte
 
-The Analyze skill: quantify the storage delta before choosing a posture. binary at
+The Evaluate skill: quantify the storage delta before choosing a posture. binary at
 the same dimension is 32x smaller than float; that is the reason to consider it.
 """
 _BYTES = {"float": 4, "int8": 1, "uint8": 1}

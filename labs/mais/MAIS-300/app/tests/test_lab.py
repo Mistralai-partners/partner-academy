@@ -10,7 +10,7 @@ import pytest
 
 from mais.streaming import fold_events
 from mais.concurrency import build_retry_config, should_retry
-from mais.rag import chunk_text, top_k, build_grounded_prompt
+from mais.rag import chunk_text, top_k, build_grounded_prompt, vectors_scanned, context_tokens
 from mais.entries import pick_branch_entry, is_isolated_branch
 from mais.embedding_cost import bytes_per_vector, storage_ratio
 
@@ -108,6 +108,23 @@ def test_grounded_prompt_contains_context_and_query():
     p = build_grounded_prompt("What is X?", ["fact one", "fact two"])
     assert "fact one" in p and "fact two" in p
     assert "What is X?" in p
+
+
+def test_flat_scan_compares_every_vector():
+    assert vectors_scanned(1_200_000) == 1_200_000
+
+
+def test_ivf_scan_grows_with_nprobe():
+    # 1,000 centroids, then nprobe of 1,000 equal clusters of 1,200 vectors.
+    assert vectors_scanned(1_200_000, nlist=1000, nprobe=8) == 10_600
+    assert vectors_scanned(1_200_000, nlist=1000, nprobe=32) == 39_400
+    with pytest.raises(ValueError):
+        vectors_scanned(1_200_000, nlist=1000, nprobe=0)
+
+
+def test_context_tokens_grow_with_k():
+    assert context_tokens(3, 250, base_tokens=60) == 810
+    assert context_tokens(10, 250, base_tokens=60) == 2_560
 
 
 # --- Task 4: restart from entry --------------------------------------------
