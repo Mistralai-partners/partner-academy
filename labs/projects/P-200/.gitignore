@@ -1,0 +1,10 @@
+# Secrets stay local
+.env
+
+# Everything the notebook writes
+out/
+
+# Python and Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv/

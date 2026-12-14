@@ -1,0 +1,28 @@
+{
+  "contract_id": "CT-100",
+  "contract_type": "service_agreement",
+  "supplier_id": "SUP-20",
+  "supplier_tier": "high",
+  "checks": [
+    {
+      "rule_id": "PB-02",
+      "deviates": false,
+      "evidence": "governed by the laws of the Netherlands"
+    },
+    {
+      "rule_id": "PB-03",
+      "deviates": false,
+      "evidence": "Kesterwold's total liability ... is capped"
+    },
+    {
+      "rule_id": "PB-04",
+      "deviates": true,
+      "evidence": "within 14 days of receiving it"
+    }
+  ],
+  "flagged": [
+    "PB-04"
+  ],
+  "review_complete": true,
+  "trace_id": null
+}

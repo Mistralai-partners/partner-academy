@@ -1,0 +1,35 @@
+# Contract Review Assistant (P-200): project settings.
+# Nothing secret goes here. Keys and tokens live in .env (see .env.example).
+
+project: P-200
+
+# Dated model versions, never a "-latest" alias, so your checkpoint codes stay stable.
+models:
+  ocr: mistral-ocr-2512
+  review: mistral-medium-2604
+
+# Every review and lookup call uses temperature 0 and this seed.
+seed: 2026
+
+# Mixed into every checkpoint code. A new project version gets a new salt.
+salt: p200-v1-kesterwold-7q3m
+
+paths:
+  contracts: data/contracts
+  example: data/example
+  playbook: data/playbook.md
+  register: data/register/suppliers.csv
+  out: out
+
+library:
+  name: kesterwold-playbook
+  ready_timeout_s: 240
+
+traces:
+  # Traces take a few seconds to appear after a flush. The helper polls up to this long.
+  poll_timeout_s: 90
+
+# Retries with a growing pause when the API answers 429 (rate limited).
+rate_limit:
+  retries: 6
+  first_pause_s: 10

@@ -1,0 +1,22 @@
+[project]
+name = "kesterwold-contract-review"
+version = "1.0.0"
+description = "Contract Review Assistant (P-200): a Partner Academy project. All data is synthetic."
+requires-python = ">=3.11"
+dependencies = [
+    "mistralai[telemetry]==3.8.0",
+    "pydantic==2.14.4",
+    "python-dotenv==1.2.1",
+    "pyyaml==6.0.3",
+    "pypdf==6.0.0",
+    "pillow==12.3.0",
+]
+
+[project.optional-dependencies]
+notebook = [
+    "jupyterlab==4.4.0",
+]
+
+[tool.uv]
+# The project folder is a notebook and its helpers, not a package to build.
+package = false
