@@ -49,11 +49,23 @@ def write_token(env_path: Path, token: str) -> None:
             replaced = True
     if not replaced:
         lines.append(new_line)
-    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    try:
-        os.chmod(env_path, 0o600)
-    except OSError:
-        pass
+    write_private(env_path, "\n".join(lines) + "\n")
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write text to path, readable by the owner only (0600) from the moment the file exists.
+
+    A new file is created with 0600; an existing one is tightened to 0600 before it's written.
+    Where permissions don't apply (Windows), it writes the file as usual.
+    """
+    if path.exists():
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
 
 
 def gitignored(root: Path) -> bool:
@@ -72,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     env_path = ROOT / ".env"
     example = ROOT / ".env.example"
     if not env_path.exists() and example.exists():
-        env_path.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
+        write_private(env_path, example.read_text(encoding="utf-8"))
 
     lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
     if token_is_well_formed(current_value(lines)) and not args.replace:
