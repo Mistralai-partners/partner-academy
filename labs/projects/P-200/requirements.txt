@@ -1,0 +1,7 @@
+# Generated from pyproject.toml. Install with: python -m pip install -r requirements.txt
+mistralai[telemetry]==3.8.0
+pydantic==2.14.4
+python-dotenv==1.2.1
+pyyaml==6.0.3
+pypdf==6.0.0
+pillow==12.3.0
