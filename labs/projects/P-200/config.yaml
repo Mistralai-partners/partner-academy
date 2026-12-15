@@ -5,8 +5,8 @@ project: P-200
 
 # Dated model versions, never a "-latest" alias, so your checkpoint codes stay stable.
 models:
-  ocr: mistral-ocr-2512
-  review: mistral-medium-2604
+  ocr: mistral-ocr-4-1
+  review: mistral-large-4-0
 
 # Every review and lookup call uses temperature 0 and this seed.
 seed: 2026
