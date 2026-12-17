@@ -7,19 +7,20 @@ search traces with one expression, such as
 then open the slowest match and read which span took the time. The same expression works in
 Studio (Observe, then Traces) and from code.
 
-Live mode (Enterprise organization, the Org Admin, Workspace Admin or Observability Viewer
-role, and the SDK's telemetry extra: --with 'mistralai[telemetry]==2.9.4' in the run command):
-the script searches your traces through the traces API. Traces from a client instrumented
-with configure_telemetry(client) carry service_name 'mistralai_sdk' in mistralai==2.9.4 (the SDK
-hard-codes it), so the live expression searches that name.
+Live mode (Enterprise organization, and the Org Admin, Workspace Admin or Observability Viewer
+role): the script searches your traces through the traces API. The course environment,
+mistralai-agents>=1.2.1,<1.3, brings mistralai 3.x and the OpenTelemetry packages that
+configure_telemetry needs, so no extra is installed. Traces from a client instrumented with
+configure_telemetry(client) carry service_name 'mistralai_sdk' (the SDK hard-codes it, as
+OTEL_SERVICE_NAME in mistralai 3.12.0), so the live expression searches that name.
 
 Offline mode (--offline, no MISTRAL_API_KEY, or no access to traces): the script evaluates the same
-expression language on the shipped exported trace list, data/MAIS-200/traces.json, whose
+expression language on the shipped synthetic trace list, data/MAIS-200/traces.json, whose
 services set their own names (triage-agent, billing-agent, support-agent), prints the matches
 sorted by duration_ns and the longest span of the slowest match, then prints
 "TASK8 PASS (offline, shipped trace list)".
 
-Grounded SDK calls (mistralai==2.9.4, checked against the installed package):
+Grounded SDK calls (mistralai 3.x, checked against mistralai 3.12.0; run unchanged live on 2026-12-16):
   - from mistralai.extra.observability import configure_telemetry; configure_telemetry(client)
   - client.beta.observability.traces.search(search_expression=..., from_=..., to=..., page_size=...)
         -> GetTraces: .traces.results is a list of GetTrace (.trace_id, .service_name,
@@ -28,7 +29,10 @@ Grounded SDK calls (mistralai==2.9.4, checked against the installed package):
         -> GetSpans: .spans.results is a list of GetSpan (.span_name, .span_kind, .duration_ns,
            .status_code, .request_model, .span_attributes)
 Source: platform-docs-public explorer.mdx and traces.mdx (search expression language, fields,
-roles, 30-day retention) + the installed mistralai==2.9.4 package.
+roles, 30-day retention) + the installed mistralai 3.12.0 package.
+Run from this folder (the course's one lab environment):
+  uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' \
+      --with python-dotenv python t8_observe_traffic.py
 """
 import json
 import os
@@ -39,7 +43,7 @@ from datetime import datetime, timedelta, timezone
 # The expressions from Lesson 10. Durations are in nanoseconds: 5 s = 5000000000.
 SLOW_SDK = "service_name = 'mistralai_sdk' AND duration_ns > 5000000000"
 SLOW_TRIAGE = "service_name = 'triage-agent' AND duration_ns > 5000000000"
-SMALL_MODEL = "span_attributes['gen_ai.request.model'] = 'mistral-small-latest'"
+ONE_MODEL = "span_attributes['gen_ai.request.model'] = 'mistral-large-4'"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TRACE_FILE = os.path.join(HERE, "..", "..", "..", "..", "data", "MAIS-200", "traces.json")
@@ -203,7 +207,7 @@ def main():
         configure_telemetry(client)  # requests from this client are now recorded as traces
     except (ImportError, RuntimeError) as e:  # TelemetryConfigurationError is a RuntimeError
         print(f"SKIP: telemetry isn't installed ({e}).")
-        print("Run with --with 'mistralai[telemetry]==2.9.4' for the live search. Running offline.")
+        print("Run with the course's run command (mistralai-agents) for the live search. Running offline.")
         sys.exit(0 if offline_mode() else 1)
     try:
         live_mode(client)

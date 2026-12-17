@@ -7,8 +7,9 @@ schema response format (DOC_FORMAT) and pass it as `document_annotation_format`.
 then carries `document_annotation`, a JSON string that json.loads turns into a dict of fields.
 For documents with merged-cell tables, add `table_format="html"` to the same call (Lesson 5).
 
-Grounded SDK calls (mistralai==2.9.4, checked against the installed package):
-  - client.ocr.process(model="mistral-ocr-latest",
+Grounded SDK calls (mistralai 3.x, installed by mistralai-agents>=1.2.1,<1.3; run unchanged live
+on 2026-12-16 with mistralai 3.12.0):
+  - client.ocr.process(model="mistral-ocr-4-1",
         document=DocumentURLChunk(document_url=...),
         document_annotation_format={"type": "json_schema",
                                     "json_schema": {"name": ..., "schema": {...}}},
@@ -17,6 +18,9 @@ Grounded SDK calls (mistralai==2.9.4, checked against the installed package):
   - DOC_FORMAT has the shape mistralai.extra.response_format_from_pydantic_model returns.
 Source: platform-docs-public annotations.mdx + basic_ocr.mdx + the installed package.
 Live only: needs MISTRAL_API_KEY in this folder's .env or the environment.
+Run from this folder (the course's one lab environment):
+  uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' \
+      --with python-dotenv python t3_document_to_structured.py
 """
 import json
 import os
@@ -54,7 +58,7 @@ DOC_FORMAT = {
 
 def extract(client):
     resp = client.ocr.process(
-        model="mistral-ocr-latest",
+        model="mistral-ocr-4-1",
         document=DocumentURLChunk(document_url=DOC_URL),
         document_annotation_format=DOC_FORMAT,
     )
