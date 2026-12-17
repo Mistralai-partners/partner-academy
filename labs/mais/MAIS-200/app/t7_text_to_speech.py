@@ -5,13 +5,19 @@ Behavior (maps to MAIS-200 Lesson 9): turn a written support answer into a playa
 in one consistent voice. Generate speech with voxtral-mini-tts-3-0 and a voice_id, decode the
 base64 `audio_data`, write the bytes, and check they are no longer base64 text.
 
-Grounded SDK calls (mistralai==2.9.4; model ID and preset voice from the pinned docs speech.mdx):
-  - client.audio.voices.list() -> VoiceListResponse with .items (each has .id, .slug, .name)
+Grounded SDK calls (mistralai 3.x, installed by mistralai-agents>=1.2.1,<1.3; model ID and preset
+voice from the pinned docs speech.mdx):
+  - client.audio.voices.search(page_size=50) -> a page; .result.data lists voices (.id, .slug,
+    .name, .type), as in voices.mdx. voices.search replaces voices.list, which is deprecated in
+    mistralai 3.x (offset pagination) and warns on every call.
   - client.audio.speech.complete(model="voxtral-mini-tts-3-0", input=<text>,
         voice_id=<preset slug or saved voice ID>, response_format="mp3")
         -> .audio_data (base64-encoded string)
 Source: platform-docs-public speech.mdx + voices.mdx + the installed package.
 Live only: needs MISTRAL_API_KEY in this folder's .env or the environment.
+Run from this folder (the course's one lab environment):
+  uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' \
+      --with python-dotenv python t7_text_to_speech.py
 """
 import base64
 import os
@@ -40,7 +46,7 @@ def looks_like_base64(data):
 
 def list_voices(client):
     """The voices available to you: presets and voices saved in your workspace."""
-    return client.audio.voices.list().items
+    return client.audio.voices.search(page_size=50).result.data
 
 
 def synthesize(client, text, voice_id, fmt=RESPONSE_FORMAT):

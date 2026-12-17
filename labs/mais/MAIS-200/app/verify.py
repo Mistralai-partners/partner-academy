@@ -73,15 +73,15 @@ def check_t1():
     src = _source("t1_reliable_agent.py")
     if not _has_import(tree, "mistralai"):
         return no("t1: missing mistralai import")
-    if not _has_function(tree, "build_agent"):
-        return no("t1: missing build_agent function")
-    if "beta.agents.create" not in src:
-        return no("t1: must use client.beta.agents.create to build the agent")
+    if "agents.Agent(" not in src:
+        return no("t1: must define the agent with agents.Agent(...) from the Agents SDK")
     if "temperature" not in src:
-        return no("t1: must set temperature in completion_args for deterministic output")
-    if "max_tokens" not in src:
-        return no("t1: must set max_tokens to bound output length")
-    ok("t1 reliable agent: correct structure (agents.create + completion_args)")
+        return no("t1: must set temperature on the agent for deterministic output")
+    if "max_iterations" not in src:
+        return no("t1: must set max_iterations to bound the steps of a turn")
+    if "asyncio.run" not in src:
+        return no("t1: must run the async SDK calls with asyncio.run(main())")
+    ok("t1 reliable agent: correct structure (agents.Agent + temperature + max_iterations)")
 
 
 def check_t2():
@@ -89,13 +89,17 @@ def check_t2():
     if tree is None:
         return no("t2_tools_function_result.py is missing")
     src = _source("t2_tools_function_result.py")
-    if "FunctionResultEntry" not in src:
-        return no("t2: must import and use FunctionResultEntry to return tool results")
+    if "chat.complete" not in src or '"role": "tool"' not in src:
+        return no("t2: the raw round trip must send a role 'tool' message on chat.complete")
     if "tool_call_id" not in src:
-        return no("t2: must match tool_call_id from the function call to the result")
-    if "conversations" not in src:
-        return no("t2: must use the conversations API to drive the tool-calling loop")
-    ok("t2 tools + function result: FunctionResultEntry with matching tool_call_id")
+        return no("t2: must match tool_call_id from the tool call to the result")
+    if "@agents.tool" not in src:
+        return no("t2: must hand the same function to the Agents SDK with @agents.tool")
+    if "agents.Subagent(" not in src or "subagents=" not in src:
+        return no("t2: the subagent section must declare an agents.Subagent on the orchestrator")
+    if "start_session" not in src or "session.run" not in src:
+        return no("t2: the subagent section must keep both turns on one session")
+    ok("t2 tools + function result: matching tool_call_id, @agents.tool, session and subagent")
 
 
 def check_t3():
@@ -134,7 +138,9 @@ def check_t5():
         return no("t5_guardrails_moderation.py is missing")
     src = _source("t5_guardrails_moderation.py")
     if "guardrails=" not in src or "moderation_llm_v2" not in src:
-        return no("t5: must attach a moderation_llm_v2 guardrail to the agent (guardrails=...)")
+        return no("t5: must attach a moderation_llm_v2 guardrail to the request (guardrails=...)")
+    if "chat.complete" not in src:
+        return no("t5: must send the guarded request with client.chat.complete")
     if "block_on_error" not in src:
         return no("t5: the guardrail must set block_on_error")
     if "403" not in src:
@@ -176,7 +182,7 @@ def check_t5():
     except Exception as e:
         return no(f"t5: failed to load sample_inputs.json: {e}")
     
-    ok("t5 guardrails: moderation_llm_v2 guardrail on the agent + 403 check + offline mode")
+    ok("t5 guardrails: moderation_llm_v2 guardrail on every request + 403 check + offline mode")
 
 
 def check_t6():
@@ -212,7 +218,7 @@ def check_t7():
         return no("t7: must use client.audio.voices to list available voices")
     if "base64" not in src:
         return no("t7: must decode base64 audio_data from the response")
-    ok("t7 text to speech: voices.list + speech.complete + base64 decode")
+    ok("t7 text to speech: voices.search + speech.complete + base64 decode")
 
 
 def check_t8():
@@ -289,17 +295,17 @@ def check_t8():
             return no("t8: longest span in tr_9fb must be a model call (have model field)")
         
         # Check that span_attributes has gen_ai.request.model for filtering
-        # At least one span should have gen_ai.request.model containing 'mistral-small'
-        found_mistral_small = False
+        # At least one span should have gen_ai.request.model containing 'mistral-large'
+        found_mistral_large = False
         for span in spans:
             if "span_attributes" in span:
                 attrs = span["span_attributes"]
                 if "gen_ai.request.model" in attrs:
                     model_val = attrs["gen_ai.request.model"]
-                    if "mistral-small" in str(model_val):
-                        found_mistral_small = True
-        if not found_mistral_small:
-            return no("t8: no span has gen_ai.request.model containing 'mistral-small'")
+                    if "mistral-large" in str(model_val):
+                        found_mistral_large = True
+        if not found_mistral_large:
+            return no("t8: no span has gen_ai.request.model containing 'mistral-large'")
         
         # Test the offline filter on the traces
         # Filter: service_name = 'triage-agent' AND duration_ns > 5000000000

@@ -8,12 +8,17 @@ DIRECTION (cosine similarity), not by document order, or you ground the answer o
 the wrong passage. (The managed alternative is Libraries in Mistral Studio, which ingests, vectorizes
 and searches the documents for you.)
 
-Grounded SDK calls (mistralai==2.9.4, verified live):
+Grounded SDK calls (mistralai 3.x, installed by mistralai-agents>=1.2.1,<1.3; verified live with
+mistralai 3.12.0 on 2026-12-16):
   - client.embeddings.create(model="mistral-embed", inputs=[...]).data[i].embedding
-  - client.chat.complete(model=..., messages=..., temperature=0)  (grounded answer)
+  - client.chat.complete(model=..., messages=..., temperature=0, reasoning_effort="low")
+        -> choices[0].message.content: thinking and text chunks; reply_text keeps the text
 Source: platform-docs-public public/studio-api/knowledge-rag/rag_quickstart.md +
         embeddings.md (pinned) + context7.
 Live only: needs MISTRAL_API_KEY in this folder's .env or the environment.
+Run from this folder (the course's one lab environment):
+  uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' \
+      --with python-dotenv python t4_rag_knowledge_base.py
 """
 import math
 import os
@@ -25,7 +30,7 @@ from dotenv import load_dotenv
 from mistralai.client import Mistral
 
 load_dotenv(Path(__file__).with_name(".env"))  # this folder's .env only, never a parent folder's
-MODEL = "mistral-small-latest"
+MODEL = "mistral-large-4"
 
 # A tiny single corpus. The answer to the present-fact query is NOT the first
 # chunk, so order-based "retrieval" gets it wrong; cosine similarity gets it right.
@@ -57,17 +62,24 @@ def retrieve(query_vec, corpus_vecs):
     return best, scores[best]
 
 
+def reply_text(message):
+    """Keep only the text chunks of a chat-completion reply, not the thinking."""
+    if isinstance(message.content, str):
+        return message.content
+    return "".join(c.text for c in message.content or [] if c.type == "text")
+
+
 def answer(client, question, passage):
     resp = client.chat.complete(
         model=MODEL,
         temperature=0,
-        max_tokens=64,
+        reasoning_effort="low",
         messages=[
             {"role": "system", "content": "Answer only from the provided context. If it is not there, say you do not know."},
             {"role": "user", "content": f"Context: {passage}\n\nQuestion: {question}"},
         ],
     )
-    return resp.choices[0].message.content
+    return reply_text(resp.choices[0].message)
 
 
 def ask(client, corpus_vecs, question):

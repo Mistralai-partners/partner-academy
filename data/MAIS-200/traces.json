@@ -4,7 +4,7 @@
     "service_name": "billing-agent",
     "status_code": "Ok",
     "duration_ns": 812000000,
-    "model": "mistral-small-latest",
+    "model": "mistral-large-4",
     "spans": [
       {
         "span_id": "sp_9f2_01",
@@ -12,10 +12,10 @@
         "kind": "llm",
         "duration_ns": 750000000,
         "status_code": "Ok",
-        "model": "mistral-small-latest",
+        "model": "mistral-large-4",
         "span_attributes": {
-          "gen_ai.request.model": "mistral-small-latest",
-          "gen_ai.response.model": "mistral-small-latest"
+          "gen_ai.request.model": "mistral-large-4",
+          "gen_ai.response.model": "mistral-large-4"
         }
       },
       {
@@ -43,7 +43,7 @@
     "service_name": "billing-agent",
     "status_code": "Error",
     "duration_ns": 1204000000,
-    "model": "mistral-small-latest",
+    "model": "mistral-large-4",
     "spans": [
       {
         "span_id": "sp_9f7_01",
@@ -51,10 +51,10 @@
         "kind": "llm",
         "duration_ns": 1100000000,
         "status_code": "Error",
-        "model": "mistral-small-latest",
+        "model": "mistral-large-4",
         "span_attributes": {
-          "gen_ai.request.model": "mistral-small-latest",
-          "gen_ai.response.model": "mistral-small-latest"
+          "gen_ai.request.model": "mistral-large-4",
+          "gen_ai.response.model": "mistral-large-4"
         }
       },
       {
@@ -82,7 +82,7 @@
     "service_name": "triage-agent",
     "status_code": "Ok",
     "duration_ns": 6410000000,
-    "model": "mistral-small-latest",
+    "model": "mistral-large-4",
     "spans": [
       {
         "span_id": "sp_9fb_01",
@@ -90,10 +90,10 @@
         "kind": "llm",
         "duration_ns": 6200000000,
         "status_code": "Ok",
-        "model": "mistral-small-latest",
+        "model": "mistral-large-4",
         "span_attributes": {
-          "gen_ai.request.model": "mistral-small-latest",
-          "gen_ai.response.model": "mistral-small-latest"
+          "gen_ai.request.model": "mistral-large-4",
+          "gen_ai.response.model": "mistral-large-4"
         }
       },
       {
@@ -120,7 +120,7 @@
       },
       {
         "span_id": "sp_9fb_04",
-        "name": "refund-specialist-handoff",
+        "name": "refund-specialist-subagent",
         "kind": "internal",
         "duration_ns": 40000000,
         "status_code": "Ok",
@@ -134,7 +134,7 @@
     "service_name": "triage-agent",
     "status_code": "Ok",
     "duration_ns": 3200000000,
-    "model": "mistral-small-latest",
+    "model": "mistral-large-4",
     "spans": [
       {
         "span_id": "sp_a1c_01",
@@ -142,10 +142,10 @@
         "kind": "llm",
         "duration_ns": 3000000000,
         "status_code": "Ok",
-        "model": "mistral-small-latest",
+        "model": "mistral-large-4",
         "span_attributes": {
-          "gen_ai.request.model": "mistral-small-latest",
-          "gen_ai.response.model": "mistral-small-latest"
+          "gen_ai.request.model": "mistral-large-4",
+          "gen_ai.response.model": "mistral-large-4"
         }
       },
       {

@@ -15,17 +15,19 @@ This is **working code you read and run**, not a broken starter you repair.
 
 Read the scripts before you run anything:
 
-- `app/t1_reliable_agent.py` - build a reliable agent (`beta.agents.create` with
-  `instructions` + `completion_args`).
-- `app/t2_tools_function_result.py` - give an agent a tool and return its result
-  (`FunctionResultEntry` with matching `tool_call_id`), then a handoff section: a thread
-  kept with `conversations.append` and a handoff granted on the orchestrator.
+- `app/t1_reliable_agent.py` - define a reliable agent with the Agents SDK (`agents.Agent`
+  with `instructions`, `temperature=0` and `max_iterations`) and run one turn.
+- `app/t2_tools_function_result.py` - close a tool round trip by hand on Chat Completions
+  (a `"role": "tool"` message with the matching `tool_call_id`), then with an `@agents.tool`
+  function, then a subagent section: one session whose refund turn goes to a specialist
+  subagent declared on the orchestrator.
 - `app/t3_document_to_structured.py` - extract structured data from a document
   (`ocr.process` + a JSON schema in `document_annotation_format`).
 - `app/t4_rag_knowledge_base.py` - build a small RAG knowledge base
   (`mistral-embed` + cosine retrieval + grounded answer).
 - `app/t5_guardrails_moderation.py` - guardrails at build time (a `moderation_llm_v2`
-  guardrail attached to the agent; a blocked input fails with a 403). Offline mode included.
+  guardrail sent on every Chat Completions request through one helper; a blocked input fails
+  with a 403). Offline mode included.
 - `app/t6_transcribe_audio.py` - transcribe audio with Voxtral
   (`audio.transcriptions.complete` + diarization + context bias).
 - `app/t7_text_to_speech.py` - convert text to speech with Voxtral TTS
@@ -47,13 +49,18 @@ folder instead.
 
 ## Read it, run it, check it
 
+Every script runs in one environment: Python 3.12 or later with the Agents SDK,
+`mistralai-agents>=1.2.1,<1.3`, and `python-dotenv`. The Agents SDK brings the Mistral
+Python SDK (`mistralai` 3.x) and the OpenTelemetry packages t8 needs, so there are no other
+packages to add.
+
 ```bash
 # 1. Read the working scripts (start with t1), then run one against the live API:
-uv run --no-project --with 'mistralai==2.9.4' --with python-dotenv python t1_reliable_agent.py
+uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' --with python-dotenv python t1_reliable_agent.py
 
 # 2. Run all eight live (each hits the real Mistral API):
 for f in t[1-8]_*.py; do
-  uv run --no-project --with 'mistralai[telemetry]==2.9.4' --with python-dotenv --with brotli==1.1.0 python "$f"
+  uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' --with python-dotenv python "$f"
 done
 
 # 3. Confirm the end state (offline, no API key needed):
@@ -77,11 +84,11 @@ never depends on a live model call.
 
 | Script | Course behavior | Feature |
 |---|---|---|
-| t1 | B1 - reliable agent | `beta.agents.create` with `instructions` + `completion_args` |
-| t2 | B1 - tools + state | function tool + `FunctionResultEntry` + `conversations.append` + handoff |
+| t1 | B1 - reliable agent | `agents.Agent` with `instructions`, `temperature`, `max_iterations` |
+| t2 | B1 - tools + state | raw tool round trip + `@agents.tool` + session + `agents.Subagent` |
 | t3 | B2 - document extraction | `ocr.process` + `document_annotation_format` (JSON schema) |
 | t4 | B3 - RAG knowledge base | `mistral-embed` + cosine retrieval + grounded/refuse |
-| t5 | B5 - guardrail | `guardrails=[moderation_llm_v2]` on the agent, 403 on block |
+| t5 | B5 - guardrail | `guardrails=[moderation_llm_v2]` on each request, 403 on block |
 | t6 | B4 - transcribe audio | `audio.transcriptions.complete` + diarization |
 | t7 | B4 - text to speech | `audio.speech.complete` + `voice_id` + base64 decode |
 | t8 | B5 - observability | `beta.observability.traces.search(search_expression=...)` |
@@ -112,7 +119,7 @@ A synthetic exported trace list for the Observability lab (t8). Each trace conta
 The dataset includes the lesson-excerpt rows (tr_9f2, tr_9f7, tr_9fb) plus additional
 synthetic traces. The slowest triage trace (tr_9fb, 6.41s) has its longest span as the
 model call itself (kind: llm/gen_ai), so the FKC expression 
-`span_attributes['gen_ai.request.model'] CONTAINS 'mistral-small'` works correctly.
+`span_attributes['gen_ai.request.model'] CONTAINS 'mistral-large'` works correctly.
 
 Offline, t8 evaluates the same search expression language as the Trace Explorer on this file:
 conditions joined by `AND` or `OR` (no parentheses) on `service_name`, `status_code`, `duration_ns`,
@@ -146,19 +153,24 @@ When `MISTRAL_API_KEY` is unset, `--offline` is passed, or the API returns 401/4
 
 - **t5_guardrails_moderation.py**: loads `../../../data/MAIS-200/sample_inputs.json`,
   prints each input's expected category check against the guardrail config, then replays
-  `../../../data/MAIS-200/guardrail_decisions.json` (decisions recorded from live runs of the
-  guarded agent: the input, the 403 and the violated categories), prints `TASK5 PASS (offline)`.
+  `../../../data/MAIS-200/guardrail_decisions.json` (decisions recorded from live guarded
+  requests: the input, the 403 and the violated categories), prints `TASK5 PASS (offline)`.
 
 All offline operations are fully deterministic and use only the shipped synthetic data.
 
 ## Notes
 
-- Use `mistralai==2.9.4` (2.x import: `from mistralai.client import Mistral`).
-- t3 needs `--with brotli==1.1.0` in its run command. Without it, a fresh environment can pick
-  up `brotlicffi` 1.2, and the OCR response fails to decode with
-  `brotli: decoder process called with data when 'can_accept_more_data()' is False`.
-- t8 needs the telemetry extra for the live run: `--with 'mistralai[telemetry]==2.9.4'`.
-  Without it, t8 says so and runs offline.
+- All eight scripts use `mistralai-agents>=1.2.1,<1.3` on Python 3.12 or later. The agent
+  scripts import `from mistralai import agents`; every script builds its client with
+  `from mistralai.client import Mistral` from the `mistralai` 3.x package the Agents SDK
+  installs. The Agents SDK is in public preview as of December 2026.
+- t8's `configure_telemetry` needs the OpenTelemetry packages, which the Agents SDK installs.
+  If they are missing, t8 says so and runs offline.
+- t7 lists voices with `audio.voices.search`. The older `voices.list` is deprecated in
+  `mistralai` 3.x and prints a warning on every call.
+- Troubleshooting: if t3's OCR response fails to decode with
+  `brotli: decoder process called with data when 'can_accept_more_data()' is False`, add
+  `--with brotli==1.1.0` to the run command.
 - t6 makes its own sample audio with Voxtral text to speech; there is no audio file to add.
 - t8 requires Enterprise-tier admin access for live results; passes structurally
   on all accounts. Offline mode works without Enterprise access.

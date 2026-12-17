@@ -8,7 +8,8 @@ Context bias nudges the model toward domain terms it might otherwise miss.
 The sample audio is generated in-process with Voxtral text to speech
 (voxtral-mini-tts-3-0, preset voice gb_jane_neutral), so there is no fixture file.
 
-Grounded SDK calls (mistralai==2.9.4; model IDs from the pinned docs, sources 2026-12-07):
+Grounded SDK calls (mistralai 3.x, installed by mistralai-agents>=1.2.1,<1.3; run unchanged live
+with mistralai 3.12.0 on 2026-12-16; model IDs from the pinned docs, sources 2026-12-07):
   - client.audio.speech.complete(model="voxtral-mini-tts-3-0", input=..., voice_id=...,
         response_format="mp3") -> .audio_data (base64)
   - client.audio.transcriptions.complete(
@@ -21,6 +22,9 @@ Grounded SDK calls (mistralai==2.9.4; model IDs from the pinned docs, sources 20
     -> .text (plain transcript)
 Source: platform-docs-public offline_transcription.mdx + speech.mdx + the installed package.
 Live only: needs MISTRAL_API_KEY in this folder's .env or the environment.
+Run from this folder (the course's one lab environment):
+  uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' \
+      --with python-dotenv python t6_transcribe_audio.py
 """
 import base64
 import os

@@ -1,31 +1,36 @@
 #!/usr/bin/env python
-"""Task 1 (SOLUTION) - Build a reliable agent.
+"""Task 1 (SOLUTION) - Build a reliable agent with the Agents SDK.
 
-Behavior (maps to MAIS-200 B1, FKC Q1/Q2): a reliable agent needs standing
-behavior and predictable output. You give it that with two things at build time:
-  - `instructions`: the standing behavior it applies to every turn.
-  - `completion_args`: safe completion settings. temperature=0 makes replies
-    deterministic; max_tokens caps length and cost.
+Behavior (maps to MAIS-200 B1, FKC F1): a reliable agent needs standing behavior and
+predictable, bounded turns. You give it that when you define the agent:
+  - `instructions`: the standing behavior and the output contract (one short sentence).
+  - `temperature=0`: no sampling randomness.
+  - `max_iterations`: the most loop steps in one turn.
 
-Grounded SDK calls (mistralai==2.9.4, verified live):
-  - client.beta.agents.create(model=..., name=..., instructions=...,
-        completion_args={"temperature": 0, "max_tokens": ...})  -> Agent (.id,
-        .instructions, .completion_args.temperature/.max_tokens)
-  - client.beta.conversations.start(agent_id=..., inputs=...)   -> outputs[-1]
-        is a "message.output" entry with .content
-Source: platform-docs-public public/studio-api/agents/agents-api.md (pinned
-        a3e0f0c79c5566128ccb7b90e51cc0e7517297da) + context7 /mistralai/client-python.
+Grounded SDK calls (mistralai-agents>=1.2.1,<1.3 on Python 3.12+; checked against the
+installed package, mistralai-agents 1.2.1 with mistralai 3.12.0):
+  - agents.Agent(model=..., name=..., description=..., instructions=...,
+        temperature=0, max_iterations=3)  -> an agent in this process; nothing is
+        created on Mistral's servers
+  - await agent.run("...")  -> a turn record: agents.Completed with .text
+Source: docs.mistral.ai Agents SDK pages (Move from the Agents API, Configuring the
+        agent, Agent reference), retrieved 2026-12-16.
+
+Run from this folder:
+  uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' \
+      --with python-dotenv python t1_reliable_agent.py
 """
+
+import asyncio
 import os
 import sys
-
 from pathlib import Path
 
 from dotenv import load_dotenv
-from mistralai.client import Mistral
+from mistralai import agents
 
 load_dotenv(Path(__file__).with_name(".env"))  # this folder's .env only, never a parent folder's
-MODEL = "mistral-small-latest"
+MODEL = "mistral-large-4"
 
 # The standing behavior the agent must apply on every turn.
 INSTRUCTIONS = (
@@ -33,46 +38,42 @@ INSTRUCTIONS = (
     "If you do not know, say you do not know."
 )
 
-
-def build_agent(client):
-    """Create a reliable agent: standing behavior + deterministic, bounded output."""
-    return client.beta.agents.create(
-        model=MODEL,
-        name="MAIS-200 Triage Agent",
-        description="Answers support questions reliably and briefly.",
-        instructions=INSTRUCTIONS,
-        completion_args={"temperature": 0, "max_tokens": 64},
-    )
-
-
-def ask(client, agent, question):
-    """Run one turn against the agent and return the final message output entry."""
-    resp = client.beta.conversations.start(agent_id=agent.id, inputs=question)
-    return resp.outputs[-1]
+# A reliable agent: standing behavior, no sampling randomness, a bounded loop.
+triage = agents.Agent(
+    model=MODEL,
+    name="mais200-triage",
+    description="Answers support questions reliably and briefly.",
+    instructions=INSTRUCTIONS,
+    temperature=0,
+    max_iterations=3,
+)
 
 
-def main():
-    client = Mistral(api_key=os.environ["MISTRAL_API_KEY"])
-    agent = build_agent(client)
-    out = ask(client, agent, "What does the acronym SLA stand for?")
-    print(f"AGENT id={agent.id}")
-    print(f"instructions={agent.instructions!r}")
-    print(f"temperature={agent.completion_args.temperature} max_tokens={agent.completion_args.max_tokens}")
-    print(f"answer={getattr(out, 'content', None)!r}")
+async def main():
+    if not os.environ.get("MISTRAL_API_KEY"):
+        raise KeyError("MISTRAL_API_KEY is not set: put it in this folder's .env")
+
+    state = await triage.run("What does the acronym SLA stand for?")
+    print(f"record={type(state).__name__}")
+    print(f"instructions={triage.instructions!r}")
+    print(f"temperature={triage.temperature} max_iterations={triage.max_iterations}")
+    print(f"answer={state.text!r}")
 
     # Acceptance contract: the agent carries the standing behavior AND the safe
-    # completion settings, and a turn produces a real message output.
-    assert agent.instructions == INSTRUCTIONS, "agent has no standing behavior (instructions not set)"
-    assert agent.completion_args.temperature == 0, "output is not deterministic (temperature != 0)"
-    assert agent.completion_args.max_tokens, "output length/cost is unbounded (max_tokens not set)"
-    assert out.type == "message.output", f"expected a message output, got {out.type}"
-    assert getattr(out, "content", None), "agent returned an empty answer"
+    # settings, and a turn completes with a real answer.
+    assert triage.instructions == INSTRUCTIONS, (
+        "agent has no standing behavior (instructions not set)"
+    )
+    assert triage.temperature == 0, "output is not deterministic (temperature != 0)"
+    assert triage.max_iterations, "a turn is unbounded (max_iterations not set)"
+    assert isinstance(state, agents.Completed), f"the turn did not complete: {type(state).__name__}"
+    assert state.text, "agent returned an empty answer"
     print("TASK1 PASS")
 
 
 if __name__ == "__main__":
     try:
-        main()
+        asyncio.run(main())
     except Exception as e:  # noqa: BLE001
         print(f"TASK1 FAIL: {e}")
         sys.exit(1)
