@@ -1,6 +1,6 @@
 """Task 3 live proof: single-corpus RAG (chunk -> embed -> retrieve -> cite).
 
-Run: uv run --no-project --with 'mistralai==3.8.0' --with python-dotenv \
+Run: uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' --with python-dotenv \
        python live_rag.py
 Grounded (rag_quickstart.md): chunk by characters; embed with
 client.embeddings.create(model="mistral-embed", inputs=[...]) -> data[i].embedding;

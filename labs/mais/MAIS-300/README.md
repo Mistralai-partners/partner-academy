@@ -14,11 +14,13 @@ broken starter you repair.
 
 The `mais/` package contains the fixed implementations:
 
-- `app/mais/streaming.py` - streaming event fold (accumulates all deltas,
-  terminates on error, records tool calls).
+- `app/mais/streaming.py` - streaming event fold (accumulates all `TextDelta`s,
+  terminates on `TurnEnded` whatever its state, records tool calls on
+  `EntryCompleted` with a `ToolCallEntry`).
 - `app/mais/concurrency.py` - retry policy (exponential backoff, transient-only).
 - `app/mais/rag.py` - RAG chunking with overlap + cosine similarity retrieval.
-- `app/mais/entries.py` - restart from the correct conversation entry.
+- `app/mais/entries.py` - branch a session from its own history
+  (`start_session(history=...)`) and prove the original log is unchanged.
 - `app/mais/embedding_cost.py` - embedding storage cost by quantization type.
 - `app/tests/test_lab.py` - offline test suite (uses real SDK types, no network).
 - `app/live_*.py` - optional live-API scripts that prove the same code paths.
@@ -49,7 +51,7 @@ in a parent folder. Already cloned the repo for another lab? Just `cd` into this
 
 ```bash
 # 1. Read the fixed code in mais/ (start with streaming.py), then run the suite:
-uv run --no-project --with 'mistralai==3.8.0' --with pytest \
+uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' --with pytest \
   python -m pytest tests -q
 
 # 2. Confirm the end state (offline, no API key needed):
@@ -65,29 +67,29 @@ it with the recorded Studio validation run in `data/MAIS-300/l10_validation_run.
 read the live steps (`l10_live.py`, `l10_send_traffic.py`) as code. Lesson 10 is never
 needed for the Final's Part 3.
 
-**Second pin (Lesson 10 only).** `l10_validate.py` needs Python 3.12 or later and the
-Evaluation SDK, `mistralai-evaluations==0.11.6`, next to `mistralai==3.8.0`:
-`mistralai==3.8.0` reads evaluation runs but has no call that creates one. It also needs
-`jinja2`, which neither package installs. Every other script stays on the course pin.
+**Second package (Lesson 10 only).** `l10_validate.py` adds the Evaluation SDK,
+`mistralai-evaluations==0.11.6`, on top of the course pin: the base `mistralai`
+client reads evaluation runs but has no call that creates one. It also needs
+`jinja2`, which neither package installs. Every other script uses only the course pin.
 
 ```bash
 # 1. Validate the Judge (add --local to run without Studio on any plan):
-uv run --no-project --python 3.12 --with 'mistralai==3.8.0' \
+uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' \
   --with 'mistralai-evaluations==0.11.6' --with jinja2 --with python-dotenv \
   python l10_validate.py
 
 # 2. Create the live eval (it scores only spans that arrive after it exists):
-uv run --no-project --with 'mistralai==3.8.0' --with python-dotenv python l10_live.py
+uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' --with python-dotenv python l10_live.py
 
 # 3. Send billing traffic with telemetry on:
-uv run --no-project --with 'mistralai[telemetry]==3.8.0' --with python-dotenv \
-  python l10_send_traffic.py
+uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' --with 'mistralai[telemetry]' \
+  --with python-dotenv python l10_send_traffic.py
 
 # 4. Wait a few minutes, then read the results:
-uv run --no-project --with 'mistralai==3.8.0' --with python-dotenv python l10_live.py
+uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' --with python-dotenv python l10_live.py
 
 # 5. Clean up the live eval and the Dataset (Judges have no delete endpoint):
-uv run --no-project --with 'mistralai==3.8.0' --with python-dotenv python l10_live.py --clean-up
+uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' --with python-dotenv python l10_live.py --clean-up
 ```
 
 `l10_validate.py` and `l10_live.py` keep the IDs of what they created in
@@ -103,18 +105,19 @@ Judge's model. A green result never depends on a live model call.
 
 | Module | Bug fixed | Skill |
 |---|---|---|
-| streaming | fold only kept last delta | accumulate + terminate + record |
+| streaming | fold never terminated on a failed turn | accumulate + terminate on `TurnEnded` in every state + record |
 | concurrency | retried client errors (4xx) | transient-only + exponential backoff |
 | rag | no chunk overlap + dot-product rank | overlap windows + cosine similarity |
-| entries | picked wrong branch entry | occurrence-based entry selection |
+| entries | picked wrong branch entry | occurrence-based entry selection + isolation check |
 | embedding_cost | wrong bytes-per-vector | float/int8/binary storage math |
 
 ## Notes
 
-- This course uses `mistralai==3.8.0`. MAIS-200 runs on an earlier release; see the course
-  Introduction's "Upgrading from MAIS-200" tip for what changes.
-- Lesson 10's validation script adds a second pin, `mistralai-evaluations==0.11.6`, on
-  Python 3.12 or later. No other script uses it.
-- The test suite uses real `mistralai.client.models` event types (no mocks, no fakes).
+- This course and MAIS-200 v2 use one environment: the Agents SDK,
+  `mistralai-agents>=1.2.1,<1.3`, on Python 3.12 or later (it installs `mistralai`
+  3.12.0). See the course Introduction's "Upgrading from MAIS-200" tip.
+- Lesson 10's validation script adds a second package, `mistralai-evaluations==0.11.6`.
+  No other script uses it.
+- The test suite uses real `mistralai.agents` event and entry types (no mocks, no fakes).
 - The `live_*.py` scripts are optional and need `MISTRAL_API_KEY`. The `l10_*.py` scripts
   need it too.

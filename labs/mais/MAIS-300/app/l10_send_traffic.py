@@ -9,8 +9,8 @@ the live eval from l10_live.py can select and score.
 The assistant's instructions were never updated with Monday's refund policy, so it
 answers from general knowledge: expect some replies the Judge labels fail.
 
-    uv run --no-project --with 'mistralai[telemetry]==3.8.0' --with python-dotenv \
-      python l10_send_traffic.py [--rounds 5]
+    uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' --with 'mistralai[telemetry]' \
+      --with python-dotenv python l10_send_traffic.py [--rounds 5]
 
 Run it after the first l10_live.py run: a live eval scores only spans that arrive after
 it exists. Telemetry needs an Enterprise organization; sending it needs only a valid key.
@@ -65,7 +65,7 @@ def main():
     from mistralai.extra.observability import configure_telemetry
 
     client = Mistral(api_key=key)
-    # As in MAIS-200 Lesson 10. On mistralai 3.8.0 each chat span records the input and
+    # As in MAIS-200 Lesson 10. On mistralai 3.12.0 each chat span records the input and
     # output messages the Judge reads (gen_ai.input.messages, gen_ai.output.messages);
     # the default redaction policy masks secrets and personal data in them.
     configure_telemetry(client)

@@ -1,6 +1,6 @@
 """Embedding storage trade-off: output_dimension x output_dtype -> bytes/vector.
 
-Grounded (mistralai==3.8.0): client.embeddings.create(model="mistral-embed",
+Grounded (mistralai 3.12.0 via the course pin mistralai-agents>=1.2.1,<1.3): client.embeddings.create(model="mistral-embed",
 output_dimension=<int>, output_dtype=<"float"|"int8"|"uint8"|"binary"|"ubinary">).
 Reducing the dimension and/or quantizing the dtype trades a little accuracy for a
 large storage/scan saving at corpus scale.

@@ -8,7 +8,7 @@ with a goal of F1 >= 0.8.
 Full run (Enterprise organization, user API key): creates the Dataset and the Judge in
 Studio, runs the offline evaluation on the Dataset and saves the run in Studio.
 
-    uv run --no-project --python 3.12 --with 'mistralai==3.8.0' \
+    uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' \
       --with 'mistralai-evaluations==0.11.6' --with jinja2 --with python-dotenv \
       python l10_validate.py
 
@@ -17,7 +17,7 @@ the records go to the run as a list with local=True, and nothing is sent to Stud
 Only the Judge's chat calls reach the API (one per record).
 
 Python 3.12 or later and the Evaluation SDK (mistralai-evaluations) are needed for this
-script only: mistralai==3.8.0 reads evaluation runs but has no call that creates one.
+script only: the base mistralai client reads evaluation runs but has no call that creates one.
 jinja2 renders the Judge's prompt template; neither package installs it.
 
 The data is synthetic (data/MAIS-300/l10_labelled_replies.jsonl, fixed seed, CC0).
@@ -88,7 +88,7 @@ def load_labelled():
     return [r for r in rows if not r["ambiguous"]]
 
 
-# Step 1: build the labelled Dataset (mistralai 3.8.0)
+# Step 1: build the labelled Dataset (mistralai 3.12.0)
 def build_dataset(records):
     ds = client.beta.observability.datasets.create(
         name="billing_refund_labels_2026_12",
@@ -107,7 +107,7 @@ def build_dataset(records):
     return ds
 
 
-# Step 2: define the Judge (mistralai 3.8.0)
+# Step 2: define the Judge (mistralai 3.12.0)
 def create_judge():
     judge = client.beta.observability.evaluations.scorers.create(
         name=JUDGE_NAME,

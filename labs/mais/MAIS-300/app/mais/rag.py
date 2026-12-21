@@ -1,7 +1,7 @@
 """Single-corpus RAG helpers: chunk -> embed -> cosine retrieve -> grounded prompt,
 plus the two per-query costs that decide a retrieval design at scale.
 
-Grounded on rag_quickstart.md (platform-docs-public @ a3e0f0c7) and mistralai==3.8.0:
+Grounded on rag_quickstart.md (platform-docs-public @ a3e0f0c7) and the course pin mistralai-agents>=1.2.1,<1.3 (mistralai 3.12.0):
   - Chunk the corpus by characters (size, plus an overlap to preserve context).
   - Embed with client.embeddings.create(model="mistral-embed", inputs=[...])
     and read vectors from response.data[i].embedding.
