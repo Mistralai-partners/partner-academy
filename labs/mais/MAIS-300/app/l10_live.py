@@ -5,7 +5,7 @@ Needs an Enterprise organization, the Workspace Admin or Observability Viewer ro
 user API key (service account keys can't create live evals), and the Judge that
 l10_validate.py created (its slug is in l10_resources.json).
 
-    uv run --no-project --with 'mistralai==3.8.0' --with python-dotenv python l10_live.py
+    uv run --no-project --python 3.12 --with 'mistralai-agents>=1.2.1,<1.3' --with python-dotenv python l10_live.py
 
 First run: creates the live eval. It scores only spans that arrive after it exists, so
 the first read finds nothing. Then run l10_send_traffic.py, wait a few minutes, and run
@@ -38,7 +38,7 @@ FILTER = (
 SAMPLING = {"type": "probabilistic", "percentage": 20}
 
 
-# Step 4: go live with a live eval (mistralai 3.8.0)
+# Step 4: go live with a live eval (mistralai 3.12.0)
 def go_live(judge_slug):
     live = client.beta.observability.evaluations.create_pipeline(
         name="Billing replies: refund policy",
@@ -56,7 +56,7 @@ def go_live(judge_slug):
     return live, cfg
 
 
-# Step 5: read the results and decide (mistralai 3.8.0)
+# Step 5: read the results and decide (mistralai 3.12.0)
 def read_results(cfg_slug):
     now = datetime.now(timezone.utc)
     res = client.beta.observability.spans.search_span_evaluations(

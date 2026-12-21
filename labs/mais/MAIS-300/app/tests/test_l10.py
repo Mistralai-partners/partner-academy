@@ -1,6 +1,6 @@
 """Offline checks for the Lesson 10 scripts (no network, no API key needed).
 
-They run under the L10 pins: Python 3.12, mistralai==3.8.0, mistralai-evaluations==0.11.6,
+They run under the L10 pins: Python 3.12, the course pin mistralai-agents>=1.2.1,<1.3 (mistralai 3.12.0), mistralai-evaluations==0.11.6,
 jinja2 and python-dotenv (verify.py's second stage). Without those packages, the checks
 that need them are skipped. Every request the SDK could send is blocked: the Judge's model
 call is replaced by a stand-in that returns fixed labels.
@@ -54,7 +54,7 @@ def test_traffic_data():
     assert all(re.search(r"\d+ days ago", r["question"]) for r in rows)
 
 
-# --- l10_live.py (mistralai 3.8.0) -----------------------------------------------
+# --- l10_live.py (mistralai 3.12.0) -----------------------------------------------
 def test_live_eval_request_matches_the_sdk_models():
     import l10_live
     from mistralai.client import models
