@@ -5,7 +5,7 @@
     save(record, response)
 
 Local PDFs go to Document AI as a base64 data URL, so nothing is uploaded or stored first.
-Calls that hit a rate limit (HTTP 429) are retried with a growing pause (src/retry.py).
+Calls that hit a rate limit or another passing error are retried with a growing pause (src/retry.py).
 """
 
 from __future__ import annotations
@@ -18,9 +18,27 @@ from pathlib import Path
 from mistralai.extra import response_format_from_pydantic_model
 
 from . import config
+from .models import CONTRACT_TYPES
 from .retry import with_backoff
 
 _SUPPLIER = re.compile(r"\bSUP-\d{2}\b")
+_CONTRACT_ID = re.compile(r"CT-\d{3}")   # fullmatch: no partial or trailing-newline matches
+_SUPPLIER_ID = re.compile(r"SUP-\d{2}")
+
+
+def validate_record(record: dict) -> dict:
+    """Early, readable shape checks on one extracted contract: a contract ID, a known contract
+    type and a supplier ID. Raises ValueError with a readable message on a bad field."""
+    cid = record.get("contract_id")
+    if not isinstance(cid, str) or _CONTRACT_ID.fullmatch(cid) is None:
+        raise ValueError(f"contract_id {cid!r} is not a contract ID such as CT-101")
+    ctype = record.get("contract_type")
+    if ctype not in CONTRACT_TYPES:
+        raise ValueError(f"contract_type {ctype!r} is not one of {', '.join(CONTRACT_TYPES)}")
+    sid = record.get("supplier_id")
+    if not isinstance(sid, str) or _SUPPLIER_ID.fullmatch(sid) is None:
+        raise ValueError(f"supplier_id {sid!r} is not a supplier ID such as SUP-11")
+    return record
 
 
 def ocr(client, path: Path, model: str, pages: list[int] | None = None, schema=None, prompt: str | None = None):
@@ -49,13 +67,13 @@ def to_record(path: Path, response) -> dict:
     annotation = json.loads(response.document_annotation or "{}")
     text = markdown(response)
     supplier = _SUPPLIER.search(text)
-    return {
+    return validate_record({
         "contract_id": Path(path).stem,
         "contract_type": annotation.get("contract_type"),
         "clauses": sorted(annotation.get("clauses", [])),
         "page_count": len(response.pages),
         "supplier_id": supplier.group(0) if supplier else None,
-    }
+    })
 
 
 def save(record: dict, response) -> None:
@@ -66,11 +84,22 @@ def save(record: dict, response) -> None:
 
 
 def load_all() -> list[dict]:
-    """Every saved extraction, each with its page text under 'markdown', in contract ID order."""
+    """Every saved extraction, each with its page text under 'markdown', in contract ID order.
+
+    Each saved file must carry its own source filename's contract ID and one of the project's
+    batch contract IDs, so a saved CT-101 file cannot supply CT-102 identity with CT-101 Markdown.
+    """
+    from .checkpoint import known_contract_ids
+
     folder = config.out_dir(config.load(), "extract")
+    known = known_contract_ids()
     records = []
     for path in sorted(folder.glob("CT-*.json")):
-        record = json.loads(path.read_text(encoding="utf-8"))
+        record = validate_record(json.loads(path.read_text(encoding="utf-8")))
+        if record["contract_id"] != path.stem:
+            raise ValueError(f"{path.name} holds contract_id {record['contract_id']!r}: a saved record must carry its own source file's ID")
+        if record["contract_id"] not in known:
+            raise ValueError(f"contract_id {record['contract_id']!r} is not one of this project's batch contracts ({', '.join(sorted(known))})")
         record["markdown"] = path.with_suffix(".md").read_text(encoding="utf-8")
         records.append(record)
     return records

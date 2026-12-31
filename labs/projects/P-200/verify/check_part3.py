@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 from src import config  # noqa: E402
 from src.models import REASONS, ROUTES  # noqa: E402
 
-TRACE_ID = re.compile(r"^[0-9a-f]{32}$")
+TRACE_ID = re.compile(r"[0-9a-f]{32}")  # fullmatch: a true full-string match, no trailing newline
 QUEUE_HEADER = ["contract_id", "route", "reason", "trace_id"]
 
 
@@ -60,7 +60,7 @@ def check() -> list[str]:
             missing = [k for k in ("contract_id", "route", "reason", "trace_id") if k not in rec]
             if missing:
                 problems.append(f"audit.jsonl line {n} has no {', '.join(missing)}.")
-            elif not (isinstance(rec["trace_id"], str) and TRACE_ID.match(rec["trace_id"])):
+            elif not (isinstance(rec["trace_id"], str) and TRACE_ID.fullmatch(rec["trace_id"]) is not None):
                 problems.append(f"audit.jsonl line {n}: trace_id is not a 32-character hex trace ID.")
             seen.append(rec.get("contract_id"))
         if sorted(seen) != contracts:

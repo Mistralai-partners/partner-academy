@@ -1,0 +1,37 @@
+{
+  "contract_id": "CT-107",
+  "contract_type": "data_processing_agreement",
+  "supplier_id": "SUP-17",
+  "supplier_tier": "high",
+  "checks": [
+    {
+      "rule_id": "PB-02",
+      "deviates": false,
+      "evidence": "This agreement is governed by the laws of the Netherlands."
+    },
+    {
+      "rule_id": "PB-05",
+      "deviates": true,
+      "evidence": "The Supplier stores and processes Kesterwold's personal data only in data centres in Singapore."
+    },
+    {
+      "rule_id": "PB-06",
+      "deviates": false,
+      "evidence": "The Supplier gives Kesterwold at least 30 days' written notice before it engages a new sub-processor, so that Kesterwold can object."
+    },
+    {
+      "rule_id": "PB-07",
+      "deviates": true,
+      "evidence": "The Supplier notifies Kesterwold of any personal data breach within 7 days of becoming aware of it."
+    }
+  ],
+  "library_used": true,
+  "flagged": [
+    "PB-05",
+    "PB-07"
+  ],
+  "review_complete": true,
+  "trace_id": "b0000000000000000000000000000107",
+  "trace_readable": true,
+  "cra_spans": 2
+}

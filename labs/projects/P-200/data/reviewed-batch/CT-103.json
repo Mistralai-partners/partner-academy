@@ -1,0 +1,26 @@
+{
+  "contract_id": "CT-103",
+  "contract_type": "nda",
+  "supplier_id": "SUP-13",
+  "supplier_tier": "high",
+  "checks": [
+    {
+      "rule_id": "PB-01",
+      "deviates": true,
+      "evidence": "The confidentiality obligations in this agreement last for 10 years from the date of signature."
+    },
+    {
+      "rule_id": "PB-02",
+      "deviates": false,
+      "evidence": "This agreement is governed by the laws of the Netherlands."
+    }
+  ],
+  "library_used": true,
+  "flagged": [
+    "PB-01"
+  ],
+  "review_complete": true,
+  "trace_id": "b0000000000000000000000000000103",
+  "trace_readable": true,
+  "cra_spans": 2
+}

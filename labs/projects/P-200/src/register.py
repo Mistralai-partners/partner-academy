@@ -1,9 +1,10 @@
-"""A local stand-in for Kesterwold's supplier register.
+"""A local stand-in for Kesterwold's supplier register: a CSV and a token-shape check.
 
-The real register is Kesterwold's own system, and it needs a token that its procurement team issues.
-This stub reads data/register/suppliers.csv instead, with no network call, so every run gets the same
-answer. It keeps the one behaviour that matters for the project: without a well-formed token, it
-refuses.
+The real register is Kesterwold's own system, and it needs a token that its procurement team issues
+and that the register verifies against the issuer. This teaching stub does none of that: there is
+no network call, no issuer verification and no real authentication, only a token-shape check. It
+reads data/register/suppliers.csv instead, so every run gets the same answer. It keeps the one
+behaviour that matters for the project: without a well-formed token, it refuses.
 
     lookup("SUP-11", token)  ->  "low" | "medium" | "high"   the supplier's risk tier
                                 "not_found"                  a supplier the register doesn't know

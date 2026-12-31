@@ -1,4 +1,5 @@
-"""Make the project's synthetic data: the supplier register, 8 contracts and one worked example.
+"""Make the project's synthetic data: the supplier register, 8 contracts, one worked example and the
+reviewed batch Part 3 routes.
 
     python -m src.generate           # rebuild data/ (the files in the repo are already built)
     python -m src.generate --check   # rebuild in memory and confirm it matches the files on disk
@@ -121,25 +122,95 @@ EXAMPLE = {
 }
 
 # The stored review of the worked example, so Part 3 can show the policy without an API call.
+# Synthetic fixture: the trace ID is a made-up 32-lowercase-hex value, trace_readable is asserted,
+# and every evidence quote is an exact sentence from the CT-100 templates, so the fail-closed
+# router still demonstrates the intended worked result legal/PB-04.
 EXAMPLE_REVIEW = {
     "contract_id": "CT-100",
     "contract_type": "service_agreement",
     "supplier_id": "SUP-20",
     "supplier_tier": "high",
     "checks": [
-        {"rule_id": "PB-02", "deviates": False, "evidence": "governed by the laws of the Netherlands"},
-        {"rule_id": "PB-03", "deviates": False, "evidence": "Kesterwold's total liability ... is capped"},
-        {"rule_id": "PB-04", "deviates": True, "evidence": "within 14 days of receiving it"},
+        {"rule_id": "PB-02", "deviates": False,
+         "evidence": "This agreement is governed by the laws of the Netherlands."},
+        {"rule_id": "PB-03", "deviates": False,
+         "evidence": "Kesterwold's total liability under this agreement is capped at the fees paid in the previous 12 months."},
+        {"rule_id": "PB-04", "deviates": True,
+         "evidence": "Kesterwold pays each undisputed invoice within 14 days of receiving it."},
     ],
     "flagged": ["PB-04"],
     "review_complete": True,
-    "trace_id": None,
+    "trace_readable": True,
+    "trace_id": "0123456789abcdef0123456789abcdef",
 }
 
 
-def _pages(cid: str, spec: dict, rng: random.Random) -> list[list[tuple[str, str]]]:
+# The reviewed batch Part 3 routes: this week's 8 contracts as Ineke's team hands them over, one saved
+# review per contract, in the shape Part 2's batch cell saves. Synthetic fixture: no model wrote it.
+# Every trace ID is made up ("b" + 28 zeros + the contract number), a valid 32-lowercase-hex value that
+# is not a real trace. Every evidence quote is the clause's first sentence, rendered from the same
+# CONTRACTS values and templates as the PDFs, so the quotes can't drift from the contracts.
+# CT-106 is incomplete on purpose: its review looks clean, but its trace couldn't be read back, so
+# trace_readable and review_complete are False and the routing policy must fail closed (step 1).
+# Contract ID: (supplier tier, flagged rule IDs, review_complete, trace_readable)
+BATCH_REVIEWS = {
+    "CT-101": ("low", [], True, True),
+    "CT-102": ("low", ["PB-02"], True, True),
+    "CT-103": ("high", ["PB-01"], True, True),
+    "CT-104": ("high", [], True, True),
+    "CT-105": ("medium", ["PB-02", "PB-03"], True, True),
+    "CT-106": ("low", [], False, False),
+    "CT-107": ("high", ["PB-05", "PB-07"], True, True),
+    "CT-108": ("not_found", [], True, True),
+}
+
+# The rules that apply to each contract type, and the clause each rule reads (data/playbook.md).
+APPLICABLE_RULES = {
+    "nda": ("PB-01", "PB-02"),
+    "service_agreement": ("PB-02", "PB-03", "PB-04"),
+    "data_processing_agreement": ("PB-02", "PB-05", "PB-06", "PB-07"),
+}
+RULE_CLAUSE = {
+    "PB-01": "term", "PB-02": "governing_law", "PB-03": "liability", "PB-04": "payment",
+    "PB-05": "data_location", "PB-06": "sub_processors", "PB-07": "breach_notification",
+}
+
+
+def _values(cid: str, spec: dict) -> dict:
     name = SUPPLIERS[spec["supplier"]][0]
-    values = {**spec, "contract_id": cid, "supplier_id": spec["supplier"], "supplier_name": name}
+    return {**spec, "contract_id": cid, "supplier_id": spec["supplier"], "supplier_name": name}
+
+
+def clause_sentence(cid: str, kind: str) -> str:
+    """The first sentence of one clause of a batch contract, exactly as the contract prints it."""
+    text = CLAUSES[kind][1].substitute(_values(cid, CONTRACTS[cid]), variant="").strip()
+    first = text.split(". ")[0]
+    return first if first.endswith(".") else first + "."
+
+
+def batch_review(cid: str) -> dict:
+    """One saved review of the reviewed batch (see BATCH_REVIEWS)."""
+    spec = CONTRACTS[cid]
+    tier, flagged, complete, readable = BATCH_REVIEWS[cid]
+    checks = [{"rule_id": r, "deviates": r in flagged, "evidence": clause_sentence(cid, RULE_CLAUSE[r])}
+              for r in APPLICABLE_RULES[spec["type"]]]
+    return {
+        "contract_id": cid,
+        "contract_type": spec["type"],
+        "supplier_id": spec["supplier"],
+        "supplier_tier": tier,
+        "checks": checks,
+        "library_used": True,
+        "flagged": sorted(flagged),
+        "review_complete": complete,
+        "trace_id": "b" + "0" * 28 + cid[3:],
+        "trace_readable": readable,
+        "cra_spans": 2,
+    }
+
+
+def _pages(cid: str, spec: dict, rng: random.Random) -> list[list[tuple[str, str]]]:
+    values = _values(cid, spec)
     header = HEADER.substitute(values).split("\n")
     first: list[tuple[str, str]] = []
     for line in header:
@@ -182,6 +253,8 @@ def build(seed: int) -> dict[str, bytes]:
             writer.writerow([sid, name, tier])
     files["data/register/suppliers.csv"] = buf.getvalue().encode("utf-8")
     files["data/example/CT-100-review.json"] = (json.dumps(EXAMPLE_REVIEW, indent=2) + "\n").encode("utf-8")
+    for cid in BATCH_REVIEWS:
+        files[f"data/reviewed-batch/{cid}.json"] = (json.dumps(batch_review(cid), indent=2) + "\n").encode("utf-8")
     return files
 
 
