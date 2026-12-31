@@ -1,0 +1,29 @@
+{
+  "contract_id": "CT-104",
+  "contract_type": "service_agreement",
+  "supplier_id": "SUP-14",
+  "supplier_tier": "high",
+  "checks": [
+    {
+      "rule_id": "PB-02",
+      "deviates": false,
+      "evidence": "This agreement is governed by the laws of the Netherlands."
+    },
+    {
+      "rule_id": "PB-03",
+      "deviates": false,
+      "evidence": "Kesterwold's total liability under this agreement is capped at the fees paid in the previous 12 months."
+    },
+    {
+      "rule_id": "PB-04",
+      "deviates": false,
+      "evidence": "Kesterwold pays each undisputed invoice within 45 days of receiving it."
+    }
+  ],
+  "library_used": true,
+  "flagged": [],
+  "review_complete": true,
+  "trace_id": "b0000000000000000000000000000104",
+  "trace_readable": true,
+  "cra_spans": 2
+}

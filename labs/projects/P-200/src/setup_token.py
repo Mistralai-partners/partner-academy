@@ -7,8 +7,10 @@ Run it from the project folder:
     python -m src.setup_token --replace  # overwrite a token that's already there
 
 It creates .env from .env.example if needed, writes CRA_REGISTRY_TOKEN, and leaves every other line
-as it was. It never prints the token. In the project, the fresh token stands in for the one
-Kesterwold's procurement team would issue for the supplier register.
+as it was. It never prints the token. In the project, the fresh random value stands in for an
+issuer-provided token: nothing verifies it against an issuer, and the local register stub checks
+its shape only. A deployment binds the CRA_REGISTRY_TOKEN environment variable to the workspace
+secret instead of reading .env.
 
 Next, create the workspace secret cra_registry_token in the Studio console with the same value
 (copy it from .env). The notebook reads .env; a deployment reads the secret.

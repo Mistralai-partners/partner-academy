@@ -7,22 +7,23 @@
     {
       "rule_id": "PB-02",
       "deviates": false,
-      "evidence": "governed by the laws of the Netherlands"
+      "evidence": "This agreement is governed by the laws of the Netherlands."
     },
     {
       "rule_id": "PB-03",
       "deviates": false,
-      "evidence": "Kesterwold's total liability ... is capped"
+      "evidence": "Kesterwold's total liability under this agreement is capped at the fees paid in the previous 12 months."
     },
     {
       "rule_id": "PB-04",
       "deviates": true,
-      "evidence": "within 14 days of receiving it"
+      "evidence": "Kesterwold pays each undisputed invoice within 14 days of receiving it."
     }
   ],
   "flagged": [
     "PB-04"
   ],
   "review_complete": true,
-  "trace_id": null
+  "trace_readable": true,
+  "trace_id": "0123456789abcdef0123456789abcdef"
 }
